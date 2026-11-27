@@ -106,7 +106,7 @@ describe('ChainFilterComponent', () => {
 
   it('döljer aldrig en ikryssad kedja bakom "Visa fler"', () => {
     // En kedja som är ikryssad men inte står i listan bidrar med varor till
-    // rabattsidan och receptsökningen utan att gå att se eller kryssa ur.
+    // rabattsidan och råvarulistan utan att gå att se eller kryssa ur.
     setChains(12, [], ['k7']);
 
     expect(rows().length).toBe(8);

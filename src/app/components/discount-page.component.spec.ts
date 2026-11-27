@@ -204,7 +204,45 @@ describe('DiscountPageComponent', () => {
     expect(tabs()[0].disabled).toBeTrue();
   });
 
-  it('visar vägen tillbaka till recepten', () => {
+  it('erbjuder filtret för huvudråvaror och säger till när det trycks', () => {
+    setGroups([group('Willys', 7)]);
+
+    const knapp = host().querySelector<HTMLButtonElement>('.only');
+    expect(knapp?.textContent?.trim()).toBe('Bara huvudråvaror');
+    // Avstängt från början, och knappen säger det även för en skärmläsare.
+    expect(knapp?.getAttribute('aria-pressed')).toBe('false');
+
+    let tryck = 0;
+    fixture.componentInstance.mainIngredientsToggled.subscribe(() => (tryck += 1));
+    knapp?.click();
+
+    // Sidan sållar inte själv: den säger till, och appen skickar tillbaka
+    // ett nytt läge och färre erbjudanden.
+    expect(tryck).toBe(1);
+  });
+
+  it('visar att filtret är på, och förklarar en tom lista', () => {
+    fixture.componentInstance.onlyMainIngredients = true;
+    setGroups([group('Willys', 7)]);
+
+    expect(host().querySelector('.only')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host().querySelector('.only')?.classList).toContain('on');
+
+    // Kedjan står kvar men tom när filtret rensat den, och då behövs en
+    // förklaring — annars ser sidan trasig ut.
+    setGroups([group('Willys', 0)]);
+    expect(host().textContent).toContain('Stäng av filtret');
+  });
+
+  it('döljer filterknappen när ingen kedja är ikryssad', () => {
+    // Utan kedjor finns inget att filtrera, och knappen vore ett löfte om
+    // att något skulle hända.
+    setGroups([]);
+
+    expect(host().querySelector('.only')).toBeNull();
+  });
+
+  it('visar vägen tillbaka till råvarulistan', () => {
     let stängd = 0;
     fixture.componentInstance.closed.subscribe(() => (stängd += 1));
 

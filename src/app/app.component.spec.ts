@@ -5,8 +5,6 @@ import { GeocodingService } from './core/geocoding.service';
 import { LocationError, LocationService } from './core/location.service';
 import { Chain, Coordinates, Offer, Place } from './core/offers.models';
 import { OffersService } from './core/offers.service';
-import { Recipe } from './core/recipes.models';
-import { RecipesService } from './core/recipes.service';
 
 const PLACE: Place = { name: 'Testköping', latitude: 59, longitude: 18 };
 
@@ -68,8 +66,11 @@ class StubLocationService {
 }
 
 class StubGeocodingService {
+  /** Vilken ort positionen översätts till. Byts i testet när man "flyttat". */
+  described: Place = PLACE;
+
   describe(): Observable<Place> {
-    return of(PLACE);
+    return of(this.described);
   }
   search(): Observable<Place[]> {
     return of([]);
@@ -80,29 +81,26 @@ class StubOffersService {
   /** Räknar hur många gånger den tunga hämtningen faktiskt gjordes. */
   offerFetches = 0;
 
+  /** Rean testet ska få. Byts ut när ett test behöver andra varor. */
+  list: readonly Offer[] = OFFERS;
+
   chains(): Observable<Chain[]> {
     return of(CHAINS);
   }
 
   offers(): Observable<Offer[]> {
     this.offerFetches += 1;
-    return of(OFFERS);
-  }
-}
-
-class StubRecipesService {
-  /** Speglar vilka kedjor som var ikryssade när recepten begärdes. */
-  lastSeedChains: string[] = [];
-
-  recipesFor(offers: readonly { chainName: string }[]): Observable<readonly Recipe[]> {
-    this.lastSeedChains = [...new Set(offers.map((offer) => offer.chainName))];
-    return of([]);
+    return of([...this.list]);
   }
 }
 
 describe('AppComponent', () => {
   let fixture: ComponentFixture<AppComponent>;
   let location: StubLocationService;
+  let geocoding: StubGeocodingService;
+
+  const VALD: Place = { name: 'Valköping', latitude: 58, longitude: 16 };
+  const FLYTTAD: Place = { name: 'Flyttköping', latitude: 60, longitude: 17 };
 
   async function create(): Promise<void> {
     fixture = TestBed.createComponent(AppComponent);
@@ -141,10 +139,21 @@ describe('AppComponent', () => {
         { provide: LocationService, useClass: StubLocationService },
         { provide: GeocodingService, useClass: StubGeocodingService },
         { provide: OffersService, useClass: StubOffersService },
-        { provide: RecipesService, useClass: StubRecipesService },
       ],
     });
     return create();
+  }
+
+  /**
+   * Ett finger som tar i vid `fran` och drar till `till`, utan att släppa.
+   * Nedåt är växande y, precis som på en skärm.
+   */
+  function drag(fran: number, till: number): void {
+    const app = fixture.componentInstance;
+
+    app.onTouchStart({ touches: [{ clientY: fran }] } as unknown as TouchEvent);
+    app.onTouchMove({ touches: [{ clientY: till }], cancelable: false } as unknown as TouchEvent);
+    fixture.detectChanges();
   }
 
   /** Fäller ut plats och avstånd, som ligger hopfällda när platsen är satt. */
@@ -170,11 +179,11 @@ describe('AppComponent', () => {
         { provide: LocationService, useClass: StubLocationService },
         { provide: GeocodingService, useClass: StubGeocodingService },
         { provide: OffersService, useClass: StubOffersService },
-        { provide: RecipesService, useClass: StubRecipesService },
       ],
     });
 
     location = TestBed.inject(LocationService) as unknown as StubLocationService;
+    geocoding = TestBed.inject(GeocodingService) as unknown as StubGeocodingService;
   });
 
   afterEach(() => {
@@ -202,8 +211,8 @@ describe('AppComponent', () => {
     const offers = TestBed.inject(OffersService) as unknown as StubOffersService;
     expect(offers.offerFetches).toBe(0);
 
-    const recipes = TestBed.inject(RecipesService) as unknown as StubRecipesService;
-    expect(recipes.lastSeedChains).toEqual([]);
+    // Och utan erbjudanden finns inga råvaror att länka till.
+    expect(fixture.componentInstance.recipeSiteLinks().length).toBe(0);
   });
 
   it('hämtar erbjudandena vid första krysset, men inte vid nästa', async () => {
@@ -383,6 +392,182 @@ describe('AppComponent', () => {
     fixture.componentInstance.closeSettings();
 
     expect(document.activeElement).toBe(gear);
+  });
+
+  it('säger i klartext vad omladdningen gör, och för vilken ort', async () => {
+    await create();
+
+    // Platsen kom från positionen, så knappen hämtar om den också.
+    expect(element('.icon.reload')?.getAttribute('aria-label')).toBe(
+      'Uppdatera plats och rea, nu Testköping'
+    );
+
+    // Har man valt ort själv står den kvar, och texten säger det.
+    fixture.componentInstance.choosePlace(VALD);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(element('.icon.reload')?.getAttribute('aria-label')).toBe(
+      'Hämta rean på nytt för Valköping'
+    );
+  });
+
+  it('har pennan i knappgruppen, till vänster om ladda om', async () => {
+    await create();
+    const knappar = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.actions button')
+    );
+
+    expect(knappar[0].classList).toContain('edit');
+    expect(knappar[1].classList).toContain('reload');
+    expect(knappar[2].classList).toContain('settings');
+  });
+
+  it('visar pennan vid ortnamnet och säger vilken ort den ändrar', async () => {
+    await create();
+    const penna = element<HTMLButtonElement>('.edit');
+
+    expect(penna).not.toBeNull();
+    expect(penna?.getAttribute('aria-label')).toBe('Ändra ort, nu Testköping');
+  });
+
+  it('har inga tooltips, för de syns inte på en pekskärm', async () => {
+    await create();
+
+    // title-attributet kräver muspekare. I en app på telefonen finns ingen,
+    // och texten blir då osynlig i stället för hjälpsam.
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('[title]').length).toBe(0);
+  });
+
+  it('hämtar platsen på nytt när man laddar om en hämtad plats', async () => {
+    await create();
+    expect(text()).toContain('Testköping');
+
+    // Man har rört sig sedan sist; omladdningen ska följa med.
+    geocoding.described = FLYTTAD;
+    fixture.componentInstance.refresh();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).toContain('Flyttköping');
+  });
+
+  it('låter en ort man valt själv stå kvar vid omladdning', async () => {
+    await create();
+    fixture.componentInstance.choosePlace(VALD);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Positionen skulle ge en annan ort, men det egna valet väger tyngre —
+    // annars finge man välja om efter varje omladdning.
+    geocoding.described = FLYTTAD;
+    fixture.componentInstance.refresh();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).toContain('Valköping');
+  });
+
+  it('kommer ihåg att orten var vald över en omstart', async () => {
+    await create();
+    fixture.componentInstance.choosePlace(VALD);
+    await fixture.whenStable();
+
+    await restart();
+    const efter = TestBed.inject(GeocodingService) as unknown as StubGeocodingService;
+    efter.described = FLYTTAD;
+
+    fixture.componentInstance.refresh();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).toContain('Valköping');
+  });
+
+  it('behåller platsen när positionen inte går att få vid omladdning', async () => {
+    await create();
+    location.result = new LocationError('denied', 'Nekad.');
+
+    fixture.componentInstance.refresh();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Vid start är ett felmeddelande rätt, för då finns inget annat. Här
+    // finns rean vi redan visar, och den är bättre än en tom sida.
+    expect(text()).toContain('Testköping');
+    expect(fixture.componentInstance.error()).toBeNull();
+  });
+
+  it('fäller ut platsraden och sätter markören i sökfältet från pennan', async () => {
+    await create();
+    // Raden fälls ihop av sig själv när platsen väl är hämtad.
+    expect(fixture.componentInstance.placeOpen()).toBeFalse();
+    expect(element('app-place-search input')).toBeNull();
+
+    element<HTMLButtonElement>('.edit')?.click();
+    fixture.detectChanges();
+    // Fältet finns först efter ritningen, så fokus sätts i nästa tick.
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(fixture.componentInstance.placeOpen()).toBeTrue();
+    expect(document.activeElement).toBe(element('app-place-search input'));
+  });
+
+  it('uppdaterar när man drar nedåt från toppen och släpper', async () => {
+    await create();
+    const omladdning = spyOn(fixture.componentInstance, 'refresh');
+
+    // 170 px finger blir 85 px band, över tröskeln på 80.
+    drag(40, 210);
+    expect(element('.pull')).not.toBeNull();
+    expect(element('.pull-mark.ready')).not.toBeNull();
+
+    fixture.componentInstance.onTouchEnd();
+    fixture.detectChanges();
+
+    expect(omladdning).toHaveBeenCalled();
+    expect(element('.pull')).toBeNull();
+  });
+
+  it('uppdaterar inte när dragningen är för kort', async () => {
+    await create();
+    const omladdning = spyOn(fixture.componentInstance, 'refresh');
+
+    drag(40, 120);
+    // Bandet syns, men märket är inte tänt, så släppet gör ingenting.
+    expect(element('.pull')).not.toBeNull();
+    expect(element('.pull-mark.ready')).toBeNull();
+
+    fixture.componentInstance.onTouchEnd();
+
+    expect(omladdning).not.toHaveBeenCalled();
+  });
+
+  it('tar inte en svepning uppåt för en dragning', async () => {
+    await create();
+    const omladdning = spyOn(fixture.componentInstance, 'refresh');
+
+    // Uppåt är rullning. Lägger man omladdningen där tar man bort rullningen.
+    drag(210, 40);
+    fixture.componentInstance.onTouchEnd();
+
+    expect(element('.pull')).toBeNull();
+    expect(omladdning).not.toHaveBeenCalled();
+  });
+
+  it('drar inte igång omladdningen en bit ned på sidan', async () => {
+    await create();
+    const omladdning = spyOn(fixture.componentInstance, 'refresh');
+    spyOn(
+      fixture.componentInstance as unknown as { scrollTop(): number },
+      'scrollTop'
+    ).and.returnValue(300);
+
+    drag(40, 210);
+    fixture.componentInstance.onTouchEnd();
+
+    expect(element('.pull')).toBeNull();
+    expect(omladdning).not.toHaveBeenCalled();
   });
 
   it('markerar kugghjulet med en prick när något är påslaget', async () => {
@@ -608,5 +793,43 @@ describe('AppComponent', () => {
     // En avdelning man valt bort ska inte behöva väljas bort igen varje gång.
     await restart();
     expect(fixture.componentInstance.hiddenCategories().has('Kyckling & fågel')).toBeTrue();
+  });
+
+  it('sållar rabattsidan till huvudråvaror, men bara rabattsidan', async () => {
+    const offers = TestBed.inject(OffersService) as unknown as StubOffersService;
+    offers.list = [
+      offer('1', 'willys', 'Willys', 'Kycklinglårfilé', 'Kronfågel. Ursprung Sverige.'),
+      offer('2', 'willys', 'Willys', 'Kaffe Zoégas', 'Mellanrost.'),
+    ];
+
+    await create();
+    checkboxes()[0].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const app = fixture.componentInstance;
+    expect(app.offerGroups()[0].offers.length).toBe(2);
+
+    app.toggleMainIngredients();
+    fixture.detectChanges();
+
+    // Kaffet faller bort ur rabattsidan — det är inget man bygger en måltid
+    // kring, och det är samma gräns som råvarulistan drar.
+    expect(app.offerGroups()[0].offers.map((entry) => entry.heading)).toEqual([
+      'Kycklinglårfilé',
+    ]);
+
+    // Men filtret är en lins på en sida, inte ett urval i appen: knappen
+    // "Visa rabatter" räknar fortfarande hela rean.
+    expect(app.selectedOffers().length).toBe(2);
+    expect(app.recipeSiteLinks().map((row) => row.ingredient)).toEqual(['Kyckling']);
+  });
+
+  it('kommer ihåg filtret till nästa besök', async () => {
+    await create();
+    fixture.componentInstance.toggleMainIngredients();
+
+    await restart();
+    expect(fixture.componentInstance.onlyMainIngredients()).toBeTrue();
   });
 });

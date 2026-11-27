@@ -87,7 +87,7 @@ export function isExcluded(offer: Offer, excluded: readonly string[]): boolean {
   return excludedBy([offer.heading, offer.description, ingredient ?? ''], excluded);
 }
 
-/** Erbjudandena som får ligga till grund för receptsökningen. */
+/** Erbjudandena som får ligga till grund för råvarulistan. */
 export function withoutExcluded(
   offers: readonly Offer[],
   excluded: readonly string[]

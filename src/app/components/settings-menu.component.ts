@@ -59,7 +59,7 @@ import { FormsModule } from '@angular/forms';
           <span class="toggle-text">
             Bara svenskt kött
             <span class="note">
-              Kött, chark och fågel måste vara märkta svenska för att ge receptförslag. Står
+              Kött, chark och fågel måste vara märkta svenska för att räknas. Står
               inget ursprung räknas köttet som okänt, inte som svenskt. Fisk, ägg och
               grönsaker berörs inte — där skriver butikerna sällan ut ursprunget.
             </span>

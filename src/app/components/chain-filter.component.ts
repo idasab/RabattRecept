@@ -245,7 +245,7 @@ export class ChainFilterComponent implements OnChanges {
    * Listan börjar på fyra rader, men växer alltid så långt att varje favorit
    * och varje ikryssad kedja syns. En favorit gömd bakom "Visa fler" vore inte
    * längre en favorit, och en ikryssad kedja som inte står i listan är värre
-   * än så: den bidrar med varor till rabattsidan och till receptsökningen utan
+   * än så: den bidrar med varor till rabattsidan och till råvarulistan utan
    * att man kan se att den är vald, än mindre kryssa ur den.
    *
    * Bara en ny uppsättning kedjor får fälla ihop listan igen, och det avgörs

@@ -7,20 +7,85 @@
   /* env() ger utrymmet under hakskäran och ovanför hemindikatorn på iPhone. */
   padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
     calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  /* Fjädrar tillbaka när man släpper. Under själva dragningen stängs den av,
+     annars släpar sidan efter fingret. */
+  transition: transform 200ms ease;
 }
 
+.page.pulling {
+  transition: none;
+}
+
+/*
+ * Blir det för trångt för ortnamnet och knapparna på samma rad går knapparna
+ * upp på en egen rad ovanför, och namnet får hela bredden under. Ortnamnet
+ * ska aldrig brytas för att ge plats åt knappar.
+ *
+ * wrap-reverse och inte wrap: med wrap hamnar den rad som bryts ut nedanför,
+ * och då är det namnet som står överst och knapparna under. Reverse vänder
+ * radordningen utan att röra ordningen i koden, där namnet fortfarande är
+ * det första man läser.
+ */
 .top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap-reverse;
   gap: 14px;
   padding: 6px 4px 0;
 }
 
+/* Dragbandet överst. Det ligger fast och utanför rutnätet, så att sidan
+   under står stilla medan man drar — inget hoppar förrän hämtningen sker.
+   Under menyns lager (10), över sökresultaten (2). */
+.pull {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  /* Bandet ska aldrig fånga fingret; det är bara en kvittens. */
+  pointer-events: none;
+}
+
+.pull-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-faint);
+  transition: color 120ms ease;
+}
+
+/* Färgen är hela kvittensen: grått betyder "inte än", tomat betyder
+   "släpp nu så hämtar jag om". */
+.pull-mark.ready {
+  color: var(--accent);
+}
+
+.pull-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
 h1 {
   margin: 4px 0 0;
+  min-width: 0;
+  /*
+   * Sista utvägen, inte första. break-word bryter ordet först när det inte
+   * ryms på egen rad; anywhere hade räknats in i rubrikens minsta bredd och
+   * fått flexbox att krympa namnet så fort något annat ville ha plats. Det
+   * är knapparna som flyttar sig när det är trångt — se .top.
+   */
+  overflow-wrap: break-word;
   font-family: var(--font-display);
-  font-size: 38px;
+  /* Skalar med skärmen, så att namnet och de tre knapparna ryms på samma rad
+     på en vanlig telefon. 38 px gör raden för bred redan vid 375 px. */
+  font-size: clamp(30px, 8.6vw, 38px);
   font-weight: 400;
   /* Markörfonten har egen bredd inbyggd; negativt spärr gör den trång. */
   letter-spacing: 0;
@@ -33,17 +98,14 @@ h1 {
   color: transparent;
 }
 
-.summary {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
 .actions {
   flex: none;
   display: flex;
   gap: 8px;
   margin-top: 8px;
+  /* Håller gruppen till höger, både bredvid namnet och ensam på sin rad.
+     space-between på föräldern hade lagt den till vänster när den är ensam. */
+  margin-left: auto;
 }
 
 .icon {

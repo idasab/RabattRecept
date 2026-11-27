@@ -5,7 +5,7 @@ import { normalizeText } from '../core/text';
 import { OfferListComponent } from './offer-list.component';
 
 /**
- * Rabatterna som recepten bygger på, en egen sida bakom knappen "Visa
+ * Rabatterna som råvarulistan bygger på, en egen sida bakom knappen "Visa
  * rabatter". Recepten är det appen är till för, men ibland vill man se själva
  * rean: vad som är nedsatt och hos vem.
  *
@@ -23,6 +23,13 @@ import { OfferListComponent } from './offer-list.component';
  * upp den avdelning för avdelning. Den som tycker att en avdelning är
  * ointressant fäller ihop den, och det valet består och gäller alla kedjor —
  * det är hushållsvaror man inte bryr sig om, inte hushållsvaror hos Lidl.
+ *
+ * "Bara huvudråvaror" sållar bort allt som inte är en råvara man bygger en
+ * måltid kring, alltså samma gränsdragning som råvarulistan gör. Den som
+ * kommit hit för att se vad som är värt att laga av slipper då bläddra förbi
+ * kaffe och tvättmedel. Filtret gäller bara den här sidan: knappen "Visa
+ * rabatter" räknar fortfarande hela rean, för det är den man vill veta
+ * storleken på innan man går in.
  */
 @Component({
   selector: 'app-discount-page',
@@ -47,10 +54,27 @@ import { OfferListComponent } from './offer-list.component';
 
       <div class="title">
         <h1>Rabatter</h1>
-        <p class="summary">
-          {{ total }} {{ total === 1 ? 'vara' : 'varor' }} från
-          {{ groups.length }} {{ groups.length === 1 ? 'kedja' : 'kedjor' }}
-        </p>
+
+        <div class="under">
+          <p class="summary">
+            {{ total }} {{ total === 1 ? 'vara' : 'varor' }} från
+            {{ groups.length }} {{ groups.length === 1 ? 'kedja' : 'kedjor' }}
+          </p>
+
+          <!-- Knappen säger vad den gör, inte vad som gäller: "Bara
+               huvudråvaror" är åtgärden, och att den är på syns på att den
+               är fylld och på aria-pressed. -->
+          <button
+            *ngIf="groups.length"
+            type="button"
+            class="only"
+            [class.on]="onlyMainIngredients"
+            [attr.aria-pressed]="onlyMainIngredients"
+            (click)="mainIngredientsToggled.emit()"
+          >
+            Bara huvudråvaror
+          </button>
+        </div>
       </div>
 
       <section class="group" *ngFor="let group of groups; trackBy: trackByChain">
@@ -137,8 +161,15 @@ import { OfferListComponent } from './offer-list.component';
         Kryssa i minst en kedja för att se vad som är nedsatt.
       </p>
 
+      <!-- Kedjorna står kvar tomma när filtret tömt dem, och en lista med
+           bara nollor förklarar inte sig själv. -->
+      <p class="empty" *ngIf="groups.length && !total && onlyMainIngredients">
+        Ingen huvudråvara är nedsatt hos de valda kedjorna den här veckan. Stäng av filtret för
+        att se resten av rean.
+      </p>
+
       <footer class="foot">
-        Rabatterna som recepten bygger på. Uteslutna varor och svenskfiltret gäller även här.
+        Rabatterna som råvarulistan bygger på. Uteslutna varor och svenskfiltret gäller även här.
       </footer>
     </main>
   `,
@@ -198,10 +229,55 @@ import { OfferListComponent } from './offer-list.component';
         color: transparent;
       }
 
+      /* Sammanfattningen till vänster, filtret till höger. Bryts raden på en
+         smal skärm hamnar knappen under och får stå där — den är ett val vid
+         sidan av rubriken, inte en del av den. */
+      .under {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
       .summary {
-        margin: 4px 0 0;
+        margin: 0;
         font-size: 13px;
         color: var(--text-muted);
+      }
+
+      /* Samma piller som länkarna i råvarulistan, så att "det här går att
+         trycka på" ser likadant ut i hela appen. Avstängt är det en kontur:
+         ett fyllt piller bredvid en tom lista hade sett ut som ett besked om
+         vad man ser, inte som en knapp man kan slå av. */
+      .only {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1.5px solid var(--border-strong);
+        border-radius: 13px;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: var(--font-label);
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: border-color 130ms ease, color 130ms ease, background 130ms ease;
+      }
+
+      .only:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .only.on {
+        border-color: transparent;
+        background: var(--accent-soft);
+        color: var(--accent);
       }
 
       .group {
@@ -363,8 +439,15 @@ export class DiscountPageComponent {
   /** Varugrupper som fällts ihop. Ägs och sparas av appen, inte av sidan. */
   @Input() hiddenCategories: ReadonlySet<string> = new Set();
 
+  /**
+   * Om bara huvudråvaror visas. Själva sållningen görs av appen, som äger
+   * erbjudandena — sidan ritar bara knappen och säger till när den trycks.
+   */
+  @Input() onlyMainIngredients = false;
+
   @Output() readonly closed = new EventEmitter<void>();
   @Output() readonly categoryToggled = new EventEmitter<string>();
+  @Output() readonly mainIngredientsToggled = new EventEmitter<void>();
 
   /** Vilka kedjor man öppnat eller stängt. Utan post gäller utgångsläget. */
   private readonly opened = new Map<string, boolean>();

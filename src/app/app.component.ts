@@ -9,26 +9,23 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, debounceTime, firstValueFrom, of, switchMap } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { ChainFilterComponent } from './components/chain-filter.component';
 import { DiscountPageComponent } from './components/discount-page.component';
-import { CookingTimeFilterComponent } from './components/cooking-time-filter.component';
+import { IngredientLinksComponent } from './components/ingredient-links.component';
 import { SettingsMenuComponent } from './components/settings-menu.component';
 import { PlaceSearchComponent } from './components/place-search.component';
-import { RecipeListComponent } from './components/recipe-list.component';
-import { COOKING_TIME_BANDS, CookingTimeBand, withinCookingTime } from './core/cooking-time';
 import { addExclusion, removeExclusion, withoutExcluded } from './core/food-exclusions';
 import { GeocodingService } from './core/geocoding.service';
-import { mainIngredientNames } from './core/main-ingredients';
+import { MAX_CANDIDATES, ingredientCandidates } from './core/ingredient-candidates';
+import { mainIngredientFor, mainIngredientNames } from './core/main-ingredients';
 import { onlySwedishMeat } from './core/origin';
 import { LocationError, LocationService } from './core/location.service';
 import { byCategory } from './core/offer-categories';
 import { filterOffers } from './core/offer-filter';
 import { Chain, Offer, OfferGroup, Place } from './core/offers.models';
 import { OffersService } from './core/offers.service';
-import { Recipe } from './core/recipes.models';
-import { MIN_RATING, MIN_VOTES, RecipesService } from './core/recipes.service';
+import { IngredientLinks, ingredientLinks } from './core/recipe-sites';
 
 /**
  * Versionen i nycklarna gör att sparat från en äldre datamodell ignoreras.
@@ -50,10 +47,16 @@ const DISCOUNTS_HASH = '#rabatter';
 const RADII = [2, 5, 10, 25];
 
 /**
- * Hur länge kryssandet får pågå innan recepten hämtas om. Att kryssa i tre
- * kedjor efter varandra ska ge en sökning, inte tre.
+ * Hur långt fingret ska dra nedåt från toppen innan omladdningen utlöses.
+ *
+ * Dragningen räknas halverad (se PULL_RESISTANCE), så det här motsvarar
+ * ungefär 160 px faktisk rörelse. Kortare än så och gesten utlöses av en
+ * slarvig scroll uppåt när man redan ligger högst upp.
  */
-const RECIPE_DEBOUNCE_MS = 400;
+const PULL_THRESHOLD_PX = 80;
+
+/** Bandet följer fingret halvvägs, så att dragningen känns som ett motstånd. */
+const PULL_RESISTANCE = 0.5;
 
 interface StoredSettings {
   radiusKm: number;
@@ -65,11 +68,17 @@ interface StoredSettings {
   excludedFoods: string[];
   /** Kräv svenskmärkning av kött, chark och fågel. */
   onlySwedishMeat: boolean;
-  /** Tidsspannen som är ikryssade. */
-  cookingTimes: CookingTimeBand[];
   /** Varugrupper man fällt ihop på rabattsidan. */
   hiddenCategories: string[];
+  /** Om rabattsidan bara visar huvudråvaror. */
+  onlyMainIngredients: boolean;
   place: Place | null;
+  /**
+   * Sant när platsen är vald för hand. Då står den kvar vid omladdning; kommer
+   * den från positionen hämtas den om. Saknas fältet i gammalt sparat läge
+   * räknas platsen som hämtad, för det är så de allra flesta fick sin.
+   */
+  placeChosen: boolean;
 }
 
 @Component({
@@ -77,10 +86,9 @@ interface StoredSettings {
   imports: [
     CommonModule,
     ChainFilterComponent,
-    CookingTimeFilterComponent,
     DiscountPageComponent,
+    IngredientLinksComponent,
     PlaceSearchComponent,
-    RecipeListComponent,
     SettingsMenuComponent,
   ],
   templateUrl: './app.component.html',
@@ -90,9 +98,6 @@ export class AppComponent implements OnInit {
   private readonly offers = inject(OffersService);
   private readonly location = inject(LocationService);
   private readonly geocoding = inject(GeocodingService);
-  private readonly recipeSource = inject(RecipesService);
-
-  private readonly recipeRequests = new Subject<void>();
 
   readonly radii = RADII;
 
@@ -102,13 +107,27 @@ export class AppComponent implements OnInit {
    * varje steg på vägen bli ett anrop.
    */
   private readonly dragged = signal<number | null>(null);
-  /** '3,5' — svenskt decimaltecken, inte punkt. */
-  readonly minRating = MIN_RATING.toLocaleString('sv-SE');
-  readonly minVotes = MIN_VOTES;
   /** Råvarorna appen känner igen, som förslag i uteslutningsfältet. */
   readonly knownFoods = mainIngredientNames();
 
   readonly place = signal<Place | null>(null);
+  /** Om platsen är vald för hand. Styr vad omladdningen gör med den. */
+  private readonly placeChosen = signal(false);
+
+  /**
+   * Hur långt dragbandet överst är utdraget, i pixlar. Noll när ingen drar.
+   *
+   * Gesten är att dra nedåt när man redan ligger högst upp — samma grepp som
+   * alla andra appar använder. Att dra uppåt går inte att ta: det är rullning,
+   * och en sida som slutar rulla när man sveper uppåt är trasig.
+   */
+  readonly pullDistance = signal(0);
+
+  /** Sant när man dragit tillräckligt långt för att släppet ska uppdatera. */
+  readonly pullReady = computed(() => this.pullDistance() >= PULL_THRESHOLD_PX);
+
+  /** Var fingret tog i, eller null när dragningen inte räknas. */
+  private pullStartY: number | null = null;
   /** Kedjorna som butikerna gav, i källans ordning. */
   private readonly nearbyChains = signal<readonly Chain[]>([]);
   /**
@@ -128,10 +147,6 @@ export class AppComponent implements OnInit {
   readonly favorites = signal<ReadonlySet<string>>(new Set());
   readonly excludedFoods = signal<readonly string[]>([]);
   readonly onlySwedishMeat = signal(false);
-  /** Alla spann från början: ett tomt filter är inget filter. */
-  readonly cookingTimes = signal<ReadonlySet<CookingTimeBand>>(
-    new Set(COOKING_TIME_BANDS.map((band) => band.id))
-  );
   readonly settingsOpen = signal(false);
   /**
    * Om platsvalet är utfällt. Plats och avstånd ställer man in sällan, så de
@@ -149,23 +164,26 @@ export class AppComponent implements OnInit {
   readonly hiddenCategories = signal<ReadonlySet<string>>(new Set());
 
   /**
+   * Om rabattsidan bara visar huvudråvaror. Sparas av samma skäl som de
+   * hopfällda varugrupperna: den som kommit hit för att laga mat vill se
+   * samma sak nästa gång och ska slippa trycka på knappen varje besök.
+   */
+  readonly onlyMainIngredients = signal(false);
+
+  /**
    * Vilken av appens två sidor som visas. Rabattsidan är en egen vy och inte
-   * ett utfällt kort, för listan är lång och recepten är det man normalt är
-   * här för.
+   * ett utfällt kort, för listan är lång och råvarorna med sina receptlänkar
+   * är det man normalt är här för.
    */
   readonly view = signal<'recept' | 'rabatter'>('recept');
 
   @ViewChild('settingsButton') private settingsButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild(PlaceSearchComponent) private placeSearch?: PlaceSearchComponent;
 
-  /** Alla recept sökningen gav, före tidsfiltret. */
-  readonly recipes = signal<readonly Recipe[]>([]);
-  readonly recipesLoading = signal(false);
-  readonly recipesError = signal<string | null>(null);
+  /** Sant medan rean hämtas. Kedjelistan har sin egen `loading`. */
+  readonly offersLoading = signal(false);
+  readonly offersError = signal<string | null>(null);
 
-  /**
-   * Favoriterna först. I övrigt behålls källans ordning, som redan är
-   * närmast först — sorteringen är stabil, så oavgjort lämnar raderna i fred.
-   */
   /** Radien som ska visas: den man drar fram, annars den som gäller. */
   readonly shownRadiusKm = computed(() => this.dragged() ?? this.radiusKm());
 
@@ -220,12 +238,20 @@ export class AppComponent implements OnInit {
    * inuti varje kedja indelade i varugrupper. Ikryssade kedjor utan rabatter
    * är med och tomma: att kedjan inte bidrog med något är ett svar, medan en
    * kedja som bara försvann är en gåta.
+   *
+   * Filtret "Bara huvudråvaror" slår till här och ingen annanstans. Det är en
+   * lins på rabattsidan, inte ett urval i appen: råvarulistan och antalet på
+   * knappen "Visa rabatter" räknar hela rean oavsett hur filtret står.
    */
   readonly offerGroups = computed<readonly OfferGroup[]>(() => {
     const selected = this.selected();
     const byChain = new Map<string, Offer[]>();
 
-    for (const offer of this.selectedOffers()) {
+    const shown = this.onlyMainIngredients()
+      ? this.selectedOffers().filter((offer) => mainIngredientFor(offer.heading))
+      : this.selectedOffers();
+
+    for (const offer of shown) {
       const held = byChain.get(offer.chainId);
       if (held) {
         held.push(offer);
@@ -242,15 +268,27 @@ export class AppComponent implements OnInit {
       });
   });
 
-  /** Recepten som visas: de som ryms i de ikryssade tidsspannen. */
-  readonly visibleRecipes = computed(() =>
-    withinCookingTime(this.recipes(), this.cookingTimes())
+  /**
+   * Appens innehåll: de nedsatta råvarorna, var och en med länkar till
+   * receptsidorna hos ICA, Coop, Recept.se, Köket.se, Tasteline och Arla.
+   *
+   * Råvarorna står i rabattordning, störst rabatt först, så listan speglar
+   * vad som faktiskt är billigt. Varje sajt som har råvaran får en länk —
+   * vilken butik som råkade ha varan nedsatt avgör ingenting, för det är
+   * råvaran man ska laga mat av och då är allas recept lika användbara.
+   */
+  readonly recipeSiteLinks = computed<readonly IngredientLinks[]>(() =>
+    ingredientLinks(
+      ingredientCandidates(this.selectedOffers(), MAX_CANDIDATES).map(
+        (candidate) => candidate.term
+      )
+    )
   );
 
   /**
    * Hur många inställningar som är påslagna, som siffra på kugghjulet. Både
-   * uteslutna varor och svenskfiltret räknas, för båda ändrar hela
-   * receptlistan och ingen av dem syns när menyn är stängd.
+   * uteslutna varor och svenskfiltret räknas, för båda ändrar hela listan
+   * och ingen av dem syns när menyn är stängd.
    */
   readonly settingsCount = computed(
     () => this.excludedFoods().length + (this.onlySwedishMeat() ? 1 : 0)
@@ -274,33 +312,30 @@ export class AppComponent implements OnInit {
     this.place() ? `Inom ${this.radiusKm()} km` : 'Välj plats'
   );
 
-  constructor() {
-    this.recipeRequests
-      .pipe(
-        debounceTime(RECIPE_DEBOUNCE_MS),
-        switchMap(() => {
-          const seeds = this.selectedOffers();
-          if (!seeds.length) {
-            return of<readonly Recipe[] | null>([]);
-          }
+  /**
+   * Vad omladdningen gör, utskrivet med orten i.
+   *
+   * Texten skiljer på de två fallen, för knappen gör olika saker: en hämtad
+   * plats hämtas om, en vald står kvar. En pil i en cirkel säger ingetdera,
+   * och den som ser fel ort ska kunna läsa sig till om knappen rättar den
+   * eller om det är pennan vid rubriken som gäller.
+   */
+  readonly refreshLabel = computed(() => {
+    const place = this.place();
+    if (!place) {
+      return 'Hämta erbjudanden på nytt';
+    }
 
-          return this.recipeSource
-            .recipesFor(seeds, this.excludedFoods())
-            .pipe(catchError(() => of<readonly Recipe[] | null>(null)));
-        }),
-        takeUntilDestroyed()
-      )
-      .subscribe((recipes) => {
-        this.recipesLoading.set(false);
+    return this.placeChosen()
+      ? `Hämta rean på nytt för ${place.name}`
+      : `Uppdatera plats och rea, nu ${place.name}`;
+  });
 
-        if (recipes === null) {
-          this.recipesError.set('Recepten kunde inte hämtas just nu. Försök igen om en stund.');
-          return;
-        }
-
-        this.recipes.set(recipes);
-      });
-  }
+  /** Pennan vid ortnamnet, med orten i så att den säger vad den ändrar. */
+  readonly editPlaceLabel = computed(() => {
+    const place = this.place();
+    return place ? `Ändra ort, nu ${place.name}` : 'Ändra ort';
+  });
 
   async ngOnInit(): Promise<void> {
     this.syncView();
@@ -312,10 +347,9 @@ export class AppComponent implements OnInit {
       this.favorites.set(new Set(settings.favorites));
       this.excludedFoods.set(settings.excludedFoods);
       this.onlySwedishMeat.set(settings.onlySwedishMeat);
-      if (settings.cookingTimes.length) {
-        this.cookingTimes.set(new Set(settings.cookingTimes));
-      }
       this.hiddenCategories.set(new Set(settings.hiddenCategories));
+      this.onlyMainIngredients.set(settings.onlyMainIngredients);
+      this.placeChosen.set(settings.placeChosen);
     }
 
     // Den sparade kedjelistan visas direkt, så att appen har innehåll redan
@@ -343,6 +377,7 @@ export class AppComponent implements OnInit {
     try {
       const coordinates = await this.location.current();
       const place = await firstValueFrom(this.geocoding.describe(coordinates));
+      this.placeChosen.set(false);
       await this.load(place);
     } catch (error) {
       this.loading.set(false);
@@ -358,6 +393,8 @@ export class AppComponent implements OnInit {
   }
 
   choosePlace(place: Place): void {
+    // Ett eget val ska inte kunna skrivas över av nästa omladdning.
+    this.placeChosen.set(true);
     void this.load(place);
   }
 
@@ -388,12 +425,49 @@ export class AppComponent implements OnInit {
     }
   }
 
+  /**
+   * Ladda om: rean på nytt, och platsen med den.
+   *
+   * Platsen hämtas om så att listan följer med när man rört sig — en sparad
+   * plats från förra veckans resa är annars kvar tills man märker det. Men
+   * en ort man valt själv står kvar: att låta knappen dra tillbaka valet till
+   * där telefonen står vore att ta bort det man nyss ställt in, och då finge
+   * man göra om det efter varje omladdning.
+   */
   refresh(): void {
     const place = this.place();
-    if (place) {
+    if (place && this.placeChosen()) {
       void this.load(place);
-    } else {
-      void this.useMyLocation();
+      return;
+    }
+
+    void this.refreshLocation();
+  }
+
+  /**
+   * Positionen på nytt, utan att tappa den plats vi redan har.
+   *
+   * useMyLocation lämnar appen i ett felläge när positionen nekas, vilket är
+   * rätt vid start när det inte finns något annat. Vid en omladdning finns
+   * det: rean vi redan visar. Då är en tyst omhämtning för den gamla platsen
+   * bättre än ett felmeddelande över en lista som fungerade nyss.
+   */
+  private async refreshLocation(): Promise<void> {
+    const known = this.place();
+    if (!known) {
+      await this.useMyLocation();
+      return;
+    }
+
+    this.loading.set(true);
+
+    try {
+      const coordinates = await this.location.current();
+      const place = await firstValueFrom(this.geocoding.describe(coordinates));
+      this.placeChosen.set(false);
+      await this.load(place);
+    } catch {
+      await this.load(known);
     }
   }
 
@@ -429,7 +503,7 @@ export class AppComponent implements OnInit {
 
   /**
    * Rabattsidan läggs på historiken, så att telefonens bakåtgest tar en
-   * tillbaka till recepten i stället för att lämna appen.
+   * tillbaka till råvarulistan i stället för att lämna appen.
    */
   openDiscounts(): void {
     this.view.set('rabatter');
@@ -445,6 +519,64 @@ export class AppComponent implements OnInit {
     this.view.set('recept');
   }
 
+  /**
+   * Dragningen räknas bara från absolut toppen, i receptvyn, och inte medan
+   * något redan hämtas. Allt annat är vanlig rullning.
+   */
+  @HostListener('touchstart', ['$event'])
+  onTouchStart(event: TouchEvent): void {
+    const touch = event.touches[0];
+    const atTop = this.scrollTop() <= 0;
+
+    this.pullStartY =
+      touch && atTop && this.view() === 'recept' && !this.loading() ? touch.clientY : null;
+    this.pullDistance.set(0);
+  }
+
+  @HostListener('touchmove', ['$event'])
+  onTouchMove(event: TouchEvent): void {
+    if (this.pullStartY === null) {
+      return;
+    }
+
+    const touch = event.touches[0];
+    const dragged = touch ? touch.clientY - this.pullStartY : 0;
+
+    // Uppåt eller bortrullat: det här är rullning, inte en dragning.
+    if (dragged <= 0 || this.scrollTop() > 0) {
+      this.pullStartY = null;
+      this.pullDistance.set(0);
+      return;
+    }
+
+    // Håller kvar gesten hos oss, så att den inte också blir en rullning.
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
+    this.pullDistance.set(
+      Math.min(dragged * PULL_RESISTANCE, PULL_THRESHOLD_PX * 1.3)
+    );
+  }
+
+  @HostListener('touchend')
+  @HostListener('touchcancel')
+  onTouchEnd(): void {
+    const ready = this.pullReady();
+
+    this.pullStartY = null;
+    this.pullDistance.set(0);
+
+    if (ready) {
+      this.refresh();
+    }
+  }
+
+  /** Brytbar för test: jsdom och Karma rullar inte riktigt. */
+  protected scrollTop(): number {
+    return window.scrollY;
+  }
+
   @HostListener('window:popstate')
   syncView(): void {
     this.view.set(location.hash === DISCOUNTS_HASH ? 'rabatter' : 'recept');
@@ -452,6 +584,19 @@ export class AppComponent implements OnInit {
 
   togglePlace(): void {
     this.placeOpen.set(!this.placeOpen());
+  }
+
+  /**
+   * Pennan vid ortnamnet: fäller ut platsraden och sätter markören i
+   * sökfältet, så att man kan skriva orten direkt i stället för att först
+   * hitta raden och sedan fältet.
+   *
+   * Fältet finns inte förrän raden är utfälld, så fokus får vänta till efter
+   * nästa ritning. Samma grepp som inställningsmenyn använder.
+   */
+  editPlace(): void {
+    this.placeOpen.set(true);
+    setTimeout(() => this.placeSearch?.focusInput());
   }
 
   openSettings(): void {
@@ -468,19 +613,6 @@ export class AppComponent implements OnInit {
   excludeFood(entry: string): void {
     this.excludedFoods.set(addExclusion(this.excludedFoods(), entry));
     this.saveSettings();
-    this.requestRecipes();
-  }
-
-  /** Tidsfiltret arbetar på redan hämtade recept, så inget nytt anrop behövs. */
-  toggleCookingTime(band: CookingTimeBand): void {
-    const next = new Set(this.cookingTimes());
-    if (next.has(band)) {
-      next.delete(band);
-    } else {
-      next.add(band);
-    }
-    this.cookingTimes.set(next);
-    this.saveSettings();
   }
 
   /** Fäller ihop eller ut en varugrupp på rabattsidan, för alla kedjor. */
@@ -495,6 +627,12 @@ export class AppComponent implements OnInit {
     this.saveSettings();
   }
 
+  /** Slår på eller av rabattsidans filter för huvudråvaror. */
+  toggleMainIngredients(): void {
+    this.onlyMainIngredients.set(!this.onlyMainIngredients());
+    this.saveSettings();
+  }
+
   chooseSwedishMeat(only: boolean): void {
     this.onlySwedishMeat.set(only);
     this.saveSettings();
@@ -504,13 +642,11 @@ export class AppComponent implements OnInit {
   allowFood(entry: string): void {
     this.excludedFoods.set(removeExclusion(this.excludedFoods(), entry));
     this.saveSettings();
-    this.requestRecipes();
   }
 
   clearChains(): void {
     this.selected.set(new Set());
     this.saveSettings();
-    this.requestRecipes();
   }
 
   private async load(place: Place): Promise<void> {
@@ -535,19 +671,12 @@ export class AppComponent implements OnInit {
     } catch {
       this.error.set(
         this.nearbyChains().length
-          ? 'Erbjudandena kunde inte uppdateras. Recepten nedan bygger på den senast hämtade rean.'
+          ? 'Erbjudandena kunde inte uppdateras. Listan nedan bygger på den senast hämtade rean.'
           : 'Erbjudandena kunde inte hämtas. Kontrollera uppkopplingen och försök igen.'
       );
     } finally {
       this.loading.set(false);
     }
-  }
-
-  /** Ber om nya recept. Själva anropet väntar in att kryssandet lugnat sig. */
-  private requestRecipes(): void {
-    this.recipesLoading.set(true);
-    this.recipesError.set(null);
-    this.recipeRequests.next();
   }
 
   /**
@@ -581,9 +710,10 @@ export class AppComponent implements OnInit {
       favorites: [...this.favorites()],
       excludedFoods: [...this.excludedFoods()],
       onlySwedishMeat: this.onlySwedishMeat(),
-      cookingTimes: [...this.cookingTimes()],
       hiddenCategories: [...this.hiddenCategories()],
+      onlyMainIngredients: this.onlyMainIngredients(),
       place: this.place(),
+      placeChosen: this.placeChosen(),
     };
 
     this.write(SETTINGS_KEY, settings);
@@ -595,8 +725,8 @@ export class AppComponent implements OnInit {
 
   /**
    * Hämtar erbjudandena om det behövs: bara när en kedja är ikryssad, och bara
-   * en gång per plats och radie. Att kryssa i en kedja till söker om recepten
-   * men hämtar inte om erbjudandena.
+   * en gång per plats och radie. Att kryssa i en kedja till ändrar bara vilka
+   * av de redan hämtade varorna som räknas, och kostar därför ingen hämtning.
    */
   private async ensureOffers(): Promise<void> {
     const place = this.place();
@@ -606,20 +736,20 @@ export class AppComponent implements OnInit {
 
     const key = `${place.latitude},${place.longitude}:${this.radiusKm()}`;
     if (this.offersKey() === key) {
-      this.requestRecipes();
       return;
     }
 
-    this.recipesLoading.set(true);
+    this.offersLoading.set(true);
+    this.offersError.set(null);
 
     try {
       const offers = await firstValueFrom(this.offers.offers(place, this.radiusKm()));
       this.offersHeld.set(offers);
       this.offersKey.set(key);
-      this.requestRecipes();
     } catch {
-      this.recipesLoading.set(false);
-      this.recipesError.set('Erbjudandena kunde inte hämtas. Försök igen om en stund.');
+      this.offersError.set('Erbjudandena kunde inte hämtas. Försök igen om en stund.');
+    } finally {
+      this.offersLoading.set(false);
     }
   }
 
@@ -633,8 +763,9 @@ export class AppComponent implements OnInit {
       favorites: stored.favorites ?? [],
       excludedFoods: stored.excludedFoods ?? [],
       onlySwedishMeat: stored.onlySwedishMeat ?? false,
-      cookingTimes: stored.cookingTimes ?? [],
       hiddenCategories: stored.hiddenCategories ?? [],
+      onlyMainIngredients: stored.onlyMainIngredients ?? false,
+      placeChosen: stored.placeChosen ?? false,
     };
   }
 

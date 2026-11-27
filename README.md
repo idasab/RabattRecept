@@ -2,12 +2,19 @@
 
 Webbapp som svarar på vad man kan laga av veckans rea. Den hämtar
 matvaruerbjudandena från butikerna närmast dig, låter dig kryssa i vilka kedjor
-du handlar i, och föreslår recept på de varor som är nedsatta. Byggd för att
-sparas på hemskärmen på en iPhone, men fungerar lika bra i en vanlig
-webbläsare.
+du handlar i, och listar de huvudråvaror som är nedsatta — var och en med
+länkar till receptsidorna hos sex svenska sajter. Byggd för att sparas på
+hemskärmen på en iPhone, men fungerar lika bra i en vanlig webbläsare.
 
-Själva erbjudandelistan visas inte. Den ligger bakom recepten som underlag —
-komponenten som ritar den finns kvar i
+**Appen hämtar inga recept själv.** Den gjorde det förut, från Tasteline och
+Zeta, med betygsgräns, säsongsregel och tidsfilter. Det är borttaget — urvalet
+blev sällan bra nog att laga efter — och i stället står råvaran med länkar till
+sajternas egna råvarusidor, som har både fler recept och bättre. Vad som
+försvann och vad som var värt att behålla står under **Receptlistan som togs
+bort**.
+
+Själva erbjudandelistan visas inte heller. Den ligger bakom råvarorna som
+underlag — komponenten som ritar den finns kvar i
 [offer-list.component.ts](src/app/components/offer-list.component.ts), oanvänd
 men kompilerad och lintad, för den dagen den ska fram igen.
 
@@ -18,7 +25,7 @@ men kompilerad och lintad, för den dagen den ska fram igen.
 | Angular | 19.2 | Kravet är `^18.19.1 \|\| ^20.11.1 \|\| >=22.0.0`, vilket Node 20.18.0 uppfyller. Angular 20 kräver Node `^20.19.0` och 22 kräver `^22.22.3`, så 19 är den högsta versionen den här maskinen kan köra — det fattas en patchversion av Node till 20. |
 | angular-eslint | 19.8.1 | Följer Angulars major. Den godtar ESLint `^8.57.0`, så uppsättningen kunde stanna på eslintrc i stället för flat config. Ett obundet `ng add` drar in senaste majorversionen och kräver då nyare Angular. |
 | Erbjudanden | Tjek (`squid-api.tjek.com/v2`) | Samma källa som ereklamblad.se. Gratis, ingen nyckel, och skickar CORS-huvuden — därför kan telefonen hämta direkt utan mellanserver. |
-| Recept och betyg | Tasteline (`tasteline.com/wp-json/wp/v2`) och Zeta (`zeta.nu/wp-json/wp/v2`) | De två svenska receptkällor jag hittade som både har betyg på femgradig skala och svarar med CORS-huvuden. Se **Receptkällorna** nedan för vad som föll bort och varför. |
+| Recept | ICA (`ica.se/recept/<råvara>/`), Coop (`coop.se/recept/<råvara>/`), Recept.se (`recept.se/kategori/<råvara>`), Köket.se (`koket.se/mat/ingredienser/<råvara>`), Tasteline (`tasteline.com/ingrediens/<råvara>/`) och Arla (`arla.se/recept/samling/<råvara>/`) | Bara länkar, inget hämtas och ingenting lagras. Att länka är fritt; en lagrad kopia faller på databasskyddet. Se **Receptsidor per råvara**. |
 | Ortssökning | Open-Meteo Geocoding | Gratis, ingen nyckel. Används bara när positionen inte går att få. |
 | Ortsnamn från koordinater | BigDataCloud | Gratis utan nyckel för klientanrop. Namnet är trevligt men inte nödvändigt — misslyckas det heter platsen "Din plats". |
 
@@ -52,7 +59,7 @@ npm install
 npm start
 ```
 
-Appen svarar på http://localhost:4200. Testerna, 209 stycken:
+Appen svarar på http://localhost:4200. Testerna, 240 stycken:
 
 ```bash
 npm run test:ci
@@ -74,7 +81,59 @@ npm run lint
 
 1. **Plats.** Webbläsarens geolocation frågar om lov första gången. Nekas det
    går det att söka på en ort i stället — appen ska aldrig bli oanvändbar för
-   att ett lov saknas.
+   att ett lov saknas. Pennan fäller ut sökfältet och sätter markören i det.
+   Den står först i knappraden uppe till höger, till vänster om ladda om.
+
+   **Omladdningen hämtar platsen med, men skriver inte över ett eget val.**
+   En plats som kommer från positionen hämtas om, så att listan följer med när
+   man flyttat sig — annars ligger förra veckans resmål kvar tills man märker
+   det. En ort man valt själv med pennan står däremot kvar; att låta knappen
+   dra tillbaka valet till där telefonen står vore att ta bort det man nyss
+   ställde in. Vilket av fallen som gäller sparas i `placeChosen`, så att det
+   överlever en omstart. Går positionen inte att få vid en omladdning behålls
+   den plats vi har och rean hämtas om för den — vid start är ett felmeddelande
+   rätt, för då finns inget annat, men här finns en lista som fungerade nyss.
+
+   **Dra nedåt från toppen för att uppdatera.** Ett band med en pil glider fram
+   ovanför sidan medan man drar, pilen tänds i tomat när man dragit långt nog,
+   och släpper man där gör appen samma sak som knappen. Dragningen räknas
+   halverad, så tröskeln på 80 px motsvarar ungefär 160 px faktiskt finger —
+   kortare än så utlöstes den av en slarvig svepning. Gesten är nedåt och inte
+   uppåt: uppåt är rullning, och en sida som slutar rulla när man sveper uppåt
+   är trasig. `overscroll-behavior-y: none` låg redan på `body` för att dölja
+   gummistudsen, så webbläsarens egen omladdning är ur vägen.
+
+   Inga tooltips någonstans. `title` kräver muspekare, och på en telefon blir
+   texten osynlig i stället för hjälpsam; samma text ligger i `aria-label`, där
+   den faktiskt når fram. Ett test räknar `[title]` i hela appen och faller om
+   någon smyger tillbaka en.
+
+   **Ortnamnet bryts aldrig för att ge plats åt knapparna.** Blir raden för
+   trång går knappgruppen upp på en egen rad ovanför, och namnet får hela
+   bredden under. Det är `flex-wrap: wrap-reverse` på toppraden som gör det:
+   `wrap` hade lagt den utbrutna raden nedanför, alltså namnet överst och
+   knapparna under, medan `reverse` vänder radordningen utan att röra
+   ordningen i koden, där namnet fortfarande är det första man läser.
+
+   Namnet bryts bara om det inte ryms ens på egen rad, och då med
+   `overflow-wrap: break-word`. Den räknas — till skillnad från `anywhere` —
+   inte in i rubrikens minsta bredd, och får därför aldrig flexbox att krympa
+   namnet så fort något annat vill ha plats. Det var precis vad `anywhere`
+   gjorde: "Huskvarna" bröts mitt i ordet för att knapparna skulle rymmas.
+
+   Toppraden håller bara rubriken och knapparna, inget annat. Sammanfattnings-
+   raden under ortnamnet låg där en tid, och eftersom dess mening är bredare än
+   ortnamnet var det den och inte namnet som avgjorde när knapparna bröts ut —
+   de hoppade upp på egen rad redan vid 375 px, där allt egentligen rymdes.
+   Raden är borttagen nu, men regeln står kvar: lägger man tillbaka något i
+   toppraden är det bredden på det man lägger dit som styr brytpunkten.
+
+   Rubriken skalar dessutom med skärmbredden, så att namnet och de tre
+   knapparna ryms på samma rad på en vanlig telefon. Vid 38 px blir raden för
+   bred redan vid 375 px.
+
+   Mätt vid 320, 375 och 430 px med ortnamn upp till "Skinnskatteberg": namnet
+   står alltid på en rad och sidan går aldrig att dra i sidled.
 2. **Hämtning.** [`TjekService`](src/app/core/tjek.service.ts) hämtar fyra sidor
    à 100 erbjudanden inom vald radie. Första sidan får fela vidare; att en
    senare sida saknas ger en kortare lista i stället för ett felmeddelande.
@@ -84,7 +143,7 @@ npm run lint
    [`grocery-brands.ts`](src/app/core/grocery-brands.ts) — butiksformaten byter
    namn medan `ica.se` står still.
 4. **Uteslutna varor faller bort.** Det man angett under Uteslut matvaror
-   sållas ur underlaget innan söktermerna väljs.
+   sållas ur underlaget innan råvarorna väljs.
 5. **Kedjelistan byggs på butikerna.** Butikerna hämtas parallellt med
    erbjudandena och ger både vilka kedjor som finns i närheten och avståndet
    till varje kedjas närmaste butik, räknat med haversine i
@@ -108,134 +167,262 @@ npm run lint
 
    **Erbjudandena hämtas först när en kedja är ikryssad.** Kedjelistan kommer
    från butikerna och är billig — tre anrop — medan erbjudandena är den tunga
-   hämtningen, upp till sexton sidor vid 25 km. Utan kryss finns inget att söka
-   recept på, och då ska ingenting hämtas. Sedan hämtas de en gång per plats och
-   radie: att kryssa i en kedja till söker om recepten men hämtar inte om
-   erbjudandena.
-7. **Recepten.** De ikryssade kedjornas rabatterade huvudråvaror, störst
-   rabatt först, blir söktermer. Fem recept visas åt gången.
+   hämtningen, upp till sexton sidor vid 25 km. Utan kryss finns ingen rea att
+   visa råvaror ur, och då ska ingenting hämtas. Sedan hämtas de en gång per
+   plats och radie: att kryssa i en kedja till ändrar bara vilka av de redan
+   hämtade varorna som räknas, och kostar ingen hämtning.
+7. **Råvarorna.** De ikryssade kedjornas rabatterade huvudråvaror, störst
+   rabatt först, blir listan — som mest tio rader, var och en med länkar till
+   de sajter som har en sida för just den råvaran.
 
-## Receptkällorna
+## Receptlistan som togs bort
 
-Appen hämtar från två sajter samtidigt, och varje receptkort visar vilken det
-kom från. Kraven är att källan ska ha betyg på femgradig skala och svara med
-CORS-huvuden, eftersom appen är en ren statisk sida utan mellanserver.
+Appen visade länge riktiga receptkort: hämtade från Tasteline och Zeta, sållade
+på betyg (minst 3,5 av 5 från minst fem röster), rensade från recept ur säsong
+och filtrerade på tillagningstid. Allt det är borttaget, och skälet är enkelt —
+recepten var sällan bra nog att laga efter.
 
-| Källa | Betyg | Tid | Matchning |
-| --- | --- | --- | --- |
-| **Tasteline** | JSON-fält | `totalDuration` i sekunder | Ingredienstaxonomi, sökning på term-id |
-| **Zeta** | HTML-attribut i betygsmarkupen | `zetacompat_time` i minuter | Fritext, verifierad mot receptets ingredienslista |
+Det följde av kraven på en källa, inte av slarv i urvalet. Källan måste ha
+betyg på femgradig skala och svara med CORS-huvuden, eftersom appen är en ren
+statisk sida utan mellanserver, och efter genomgången nedan återstod två
+sajter. Två sajters utbud är inget urval. Zeta är dessutom ett varumärke och
+inte en allmän receptsajt, så dess recept lutar åt medelhavsmat och använder
+ofta deras egna produkter. Sajternas egna råvarusidor har i stället det som
+saknades: fler recept, ordnade av någon som kan sin sajt, och ingen betygsgräns
+som tömmer listan just den vecka varan är billig.
 
-Zeta saknar taxonomi, så sökningen är fritext på råvarans namn. Fritext träffar
-brett — ett recept som bara nämner kyckling i inledningen kommer med — så varje
-träff kontrolleras mot receptets egen ingredienslista, som lyckligtvis finns
-strukturerad. Zetas betyg ligger som färdig HTML med summorna i attribut
-(`data-total-votes="7" data-total-points="28"` betyder 4,0 av 5), så snittet
-räknas i appen. Ändrar Zeta sin markup slutar betygen att läsas, och recepten
-faller då bort på röstgränsen i stället för att visas med fel betyg.
+Med recepten gick allt som bara fanns för deras skull: receptkorten,
+`RecipesService` med sina två källor, säsongsregeln i `seasons.ts`, tidsfiltret
+`< 30 / 30–60 / > 60` och betygs- och röstgränsen — arton filer och ett
+åttiotal test. Kvar står urvalet av råvaror, som är det som avgör vad listan
+visar, samt uteslutningarna och svenskfiltret, som nu bara gäller
+erbjudandena. Vill någon tillbaka dit ligger allt i git-historiken; den här
+genomgången av källorna är det som annars hade gått förlorat:
 
-Zeta är ett varumärke och inte en allmän receptsajt, så urvalet lutar åt
-medelhavsmat och recepten använder ofta deras egna produkter. Det är priset för
-att den är öppen.
-
-Följande källor undersöktes och föll bort:
-
+- **Tasteline** har ett öppet WP-API med en ingredienstaxonomi, och det var den
+  bästa källan av dem som gick att använda. Taxonomin är finkornig och
+  sökningen rangordnar dåligt: "lök" ger "bananschalottenlök" långt före själva
+  "lök". Fältfiltrering (`_fields`) var en förutsättning — utan den skickas
+  hela receptet med steg och näringsvärden, 165 kB för tjugo recept i stället
+  för 7 kB — utom på bildendpointen, där `media_details` försvinner så fort
+  `_fields` används och man blir sittande med originalet på 2560 px.
+- **Zeta** saknar taxonomi, så sökningen var fritext och varje träff fick
+  kontrolleras mot receptets egen ingredienslista. Betygen låg som färdig HTML
+  med summorna i attribut (`data-total-votes="7" data-total-points="28"`
+  betyder 4,0 av 5).
 - **Köket.se** har den bästa betygsdatan av alla — `ratingValue` och
   `ratingCount` rakt av — men skickar inga CORS-huvuden på någon endpoint.
-  Webbläsaren hämtar sidan men vägrar låta appen läsa svaret. Det skulle kräva
-  en mellanserver, vilket appen medvetet inte har.
+  Webbläsaren hämtar sidan men vägrar låta appen läsa svaret, och en
+  mellanserver har appen medvetet inte.
 - **ICA, Coop, Arla, Recept.se, Allt om Mat, Godare, Mitt kök, Kokaihop och
-  Santa Maria** har inget öppet API alls.
+  Santa Maria** har inget öppet API alls. Fem av dem bidrar ändå, som länkar.
 - **Matgeek.se** svarar med CORS och kör WP Recipe Maker, men har betygen
   avstängda (`count: 0`).
 
-En ny källa behöver bara implementera
-[`RecipeSource`](src/app/core/recipe-source.ts): svara på "vilka recept har du
-på de här råvarorna" och tillämpa betygs- och röstgränsen. Sammanslagning,
-sortering och varvning sköts av
-[`RecipesService`](src/app/core/recipes.service.ts).
+## Receptsidor per råvara
 
-## Recepten
+Det här är vad appen visar: en rad per nedsatt huvudråvara, och under
+råvarunamnet länkarna till de sajter som har en egen sida för just den
+råvaran — `ica.se/recept/kyckling/`, `recept.se/kategori/torsk`,
+`koket.se/mat/ingredienser/fisk/lax`, `tasteline.com/ingrediens/rakor/`,
+`arla.se/recept/samling/karre/`. Tabellen ligger i
+[recipe-sites.ts](src/app/core/recipe-sites.ts) och visas av
+[ingredient-links.component.ts](src/app/components/ingredient-links.component.ts).
 
-Kedjan från rea till recept, i [recipes.service.ts](src/app/core/recipes.service.ts):
+**Raderna står i rabattordning, störst rabatt först** — inte i bokstavsordning,
+till skillnad från sajterna inne i raden. Ordningen kommer från
+[offer-filter.ts](src/app/core/offer-filter.ts), där erbjudandena sorteras på
+rabatt innan råvarorna plockas ut, och den är ett urval och inte pynt: det är
+de varorna det är värt att laga mat av. Erbjudanden utan ordinarie pris har
+ingen rabattsiffra och hamnar sist i stället för att räknas som noll procent,
+och lika stora rabatter faller tillbaka på varurubriken i bokstavsordning.
 
-1. **Bara rabatterade huvudråvaror blir söktermer.** En rätt föreslås för att
-   det den byggs kring är nedsatt — kyckling, fläskfilé, köttfärs — inte för
-   att smöret eller grädden i den råkar vara det. Sådana ingredienser finns i
-   nästan varje recept och säger inget om vad man ska laga.
+**Länkar och inte recept.** Att länka är fritt — *Svensson* (C-466/12) — och
+kostar varken lagring, uppdatering eller trafik från deras servrar. Att i
+stället skörda sidorna vid bygget och lagra en kopia faller på databasskyddet
+i 49 § URL, som skyddar sammanställningen även när de enskilda recepten saknar
+verkshöjd; att posten bantas till ett par hundra byte hjälper inte, eftersom
+det är urvalets omfattning som är det skyddade. Fem av de sex skickar dessutom
+inga CORS-huvuden, så appen kan inte hämta deras sidor ens som text — formatet
+spelar ingen roll, det är ursprunget webbläsaren stoppar.
 
-   [main-ingredients.ts](src/app/core/main-ingredients.ts) håller listan över
-   vad som räknas: kött, fisk, fågel, korv, ägg och de vegetariska
-   huvudråvarorna. Matchningen görs per ord och godtar både början och slutet,
-   för svenska varunamn sätter ihop råvaran åt båda hållen — "kycklinglårfilé"
-   börjar med den, "blandfärs" slutar med den. Ordningen i listan avgör vid
-   flera träffar, så falukorv blir Falukorv och inte Korv.
+Mätningen som ledde hit, för den som vill slippa göra om den: en skörd av
+kedjornas receptsidor hade varit 23 350 respektive 41 700 sidor, cirka 15 GB
+trafik, och gett ett index på runt 7 MB mot appens hela bygge på 608 kB. Av de
+hämtade sidorna klarade 40 % den betygsgräns som då gällde.
 
-   Att godta ordets början kräver undantag, och de står i samma lista:
-   kaffebönor är inte bönor, korvbröd är inte korv, och "färsk" börjar på
-   "färs" utan att ha med köttfärs att göra. Alla tre har dykt upp i riktiga
-   erbjudanden.
+**Tabellen skriver bara ut det som avviker.** Normalfallet är att sajten har
+råvaran och att sluggen är råvarans eget namn i avdiakritiserad form —
+`flaskfile`, inte `fläskfilé` — och det är så fem av sex sajter stavar nästan
+alltid. En rad som `['lamm', {}]` betyder alltså inte att någon antagit att de
+sex har lamm, utan att alla sex svarat 200 på just den adressen. Det raden
+skriver ut är undantagen: en sträng är en annan sökväg hos den sajten, null att
+de saknar råvaran.
 
-   Varje namn i listan är kontrollerat mot receptkällans ingredienslista och
-   finns där som en egen term. En ny rad bör kontrolleras på samma sätt, annars
-   blir den en sökning som aldrig ger träff.
-2. Söktermerna slås upp i Tastelines ingredienstaxonomi.
+**Varje adress är provad, ingen är härledd.** Stavningen är sajtens egen,
+precis som [main-ingredients.ts](src/app/core/main-ingredients.ts) påpekar om
+råvarunamnen. ICA, Recept.se, Köket.se och Tasteline svarar 404 på en okänd
+slug och Arla svarar 301, så fem av sex går att fråga rakt av. Coop serverar
+samma skal på varje adress och kan alltså inte svara på om en sida finns, så
+deras är tagna ur `coop.se/recept/sitemapcategories/`, som listar alla 1 024
+kategorier de har.
 
-   Taxonomin är finkornig och sökningen rangordnar dåligt, så urvalet görs i
-   appen. Varan måste vara termens **huvudord** — sitta sist och med högst ett
-   ord framför. Då fångas "gul lök(ar)" för lök och "saltat smör" för smör,
-   medan "smörgåsgurka" och "vegofärs istället för kyckling" faller bort trots
-   att ordet finns i namnet. Varje vara får sedan svara mot sina fem bäst
-   rangordnade termer, inte bara en: ett recept som använder lök taggas med
-   "gul lök(ar)", aldrig med "lök", så en enda term per vara hittar långt
-   färre recept.
-3. Recepten hämtas i ett anrop för alla ingredienser och sållas på betyg:
-   **minst 3,5 av 5, från minst 5 röster.** Betygskravet ensamt räcker inte —
-   ett femma från en enda röst säger ingenting om receptet, bara om den som
-   råkade rösta. Recept helt utan betyg faller bort på samma villkor.
-4. **Recept ur säsong faller bort.** Ett julrecept i augusti är inget förslag,
-   hur billig fläskkarrén än är. Vad som hör till vilken del av året står i
-   [seasons.ts](src/app/core/seasons.ts): jul och nyår, påsk, midsommar,
-   kräftskiva, halloween och några fler, med marginal framåt eftersom man lagar
-   inför en högtid och inte bara på dagen.
+**Arla och Köket.se kallar saker sitt.** Arla skriver fläskfilén isär
+(`flask-file`) och låter karrén och kotletten stå utan fläsk framför (`karre`,
+`kotlett`) — det är deras namn på styckningen, och sådant gissar man inte sig
+till. Tasteline stavar som råvaran heter överallt utom att de saknar quorn:
+de har `quornfars`, men en färssida är inte samma sak som råvaran, så där står
+null.
 
-   Tasteline taggar recepten med sina egna tillfällen — Jul, Julgodis, Påskmat —
-   och det är den säkraste signalen. I en mätning på sextio recept bar tre en
-   tagg utanför säsong, och alla tre hade helt neutrala rubriker: "Tastelines
-   köttbullar", "Minihamburgare", "Pestobollar med pumpasallad". Bara taggen
-   fångar dem. Taxonomin hämtas en gång per besök och delas.
+**Köket.se har två sorters råvarusidor, och därmed två sorters slug.** De
+flesta ligger i ett träd under `/mat/ingredienser/`, ofta med en kategori före
+råvaran: `fisk/lax`, `notkott/hogrev`, `flaskkott/flaskfile`. Sex råvaror
+saknas i trädet men har en egen samlingssida direkt på sajtens rot — torsken
+är `koket.se/torsk`, för `/mat/ingredienser/fisk/torsk` svarar 404. I tabellen
+står de med ett inledande snedstreck (`/torsk`), och det snedstrecket är hela
+undantaget: en sådan slug räknas från sajtens rot i stället för från
+råvaruträdet. Rotnivån delar namnrymd med de enskilda recepten, så de sex är
+tagna ur `koket.se/sitemap.xml` och var och en kontrollerad att vara en
+samlingssida (`ItemList` i sidans ld+json) och inte ett recept som råkar heta
+som råvaran.
 
-   Zeta saknar tillfällestaggar, så där läses årstiden ur rubriken. Rubriken
-   används som nät även för Tasteline, när taggen saknas.
+Täckningen av de 36 huvudråvarorna, mätt med skriptet i samma mätning:
 
-   Priset: taggen betyder "passar det här tillfället", inte "bara till det här
-   tillfället". Tastelines köttbullar är utmärkta i augusti men taggade som
-   julmat, och de faller därför bort. Det är den avvägning som gjordes — hellre
-   ett bra recept för lite än en pepparkaksdessert i juli.
-5. Ordningen är högsta betyg först, men **varvat över varorna**. En populär
-   ingrediens kan ha dussintals högt betygsatta recept och skulle annars fylla
-   hela första sidan med blåbär — poängen är att visa vad man kan laga av rean,
-   plural.
+| Sajt | Råvaror med länk | Saknas |
+| --- | --- | --- |
+| ICA | 35 | Ryggbiff |
+| Coop | 32 | Nötfärs, entrecôte, sej, kolja |
+| Recept.se | 21 | Anka, nötfärs, högrev, entrecôte, ryggbiff, fläskkarré, fläskkotlett, revbensspjäll, sej, kolja, rödspätta, makrill, tofu, quorn, kikärtor |
+| Köket.se | 18 | Anka, nötfärs, blandfärs, köttfärs, entrecôte, ryggbiff, fläskkotlett, revbensspjäll, bacon, skinka, sej, kolja, rödspätta, makrill, tonfisk, quorn, linser, kikärtor |
+| Tasteline | 35 | Quorn |
+| Arla | 36 | — |
 
-Varje recept länkar till receptsidan hos Tasteline och sammanfattar under
-rubriken vilka av receptets varor som är rabatterade, till vilket pris och i
-vilken butik — upp till tre, resten som ett antal. Samma vara räknas en gång
-även när receptet taggats med flera av dess termer.
+Arla har alla trettiosex, så ingen råvara står utan länk; ett test håller fast
+vid det. Sej hos Recept.se är obekräftad snarare än saknad — sajten började
+strypa anropen (429) innan den frågan fick ett rent svar, och tills någon
+frågar igen är ingen länk billigare än en 404. Blandfärs saknar egen sida hos
+ICA, Coop och Recept.se och skickas där till köttfärsrecepten, som fungerar
+lika bra; Tasteline och Arla har en egen blandfärssida och behöver ingen sådan
+omväg, och Köket.se har ingen färssida alls.
 
-Oftast står det en vara per recept, ibland flera. Att det inte blir fler beror
-på att receptkällans ingredienstaxonomi är finkornig: två råvaror i samma
-recept sammanfaller mer sällan än man tror.
+**Råvaran bestämmer, inte butiken.** Varje sajt som har råvaran får en egen
+länk, så samma rad pekar oftast åt flera håll. Var rean råkade stå styr
+ingenting: har man fått kyckling billigt vill man se kycklingrecept, och då
+duger allas lika bra. Saknar någon råvaran blir det bara de andras länkar, och
+har ingen av dem den blir det ingen länk alls — hellre det än en länk till en
+404. Sajterna står alltid i samma ordning, och den är bokstavsordning: Arla,
+Coop, ICA, Köket, Recept.se, Tasteline. Ingen sajt går före någon annan, och
+den som letar efter en bestämd sajt vet var i raden den står utan att läsa
+hela. Saknar en rad en sajt flyttar det inte de andra. Ett test går igenom hela
+[`mainIngredientNames()`](src/app/core/main-ingredients.ts) och faller om
+tabellen släpar efter när en ny råvara läggs till.
 
-Fältfiltrering (`_fields`) är inte en detalj utan en förutsättning: utan den
-skickar API:et hela receptet med steg, näringsvärden och ingredienslistor, 165
-kB för tjugo recept i stället för 7 kB.
+**Sex sajter, sex färger.** Kedjorna bär sin egen — samma tomat och gröna som
+de har i kedjelistan ovanför, så att pillret syns höra ihop med butiken man
+kryssat i — och receptsajterna har var sin ton ur samma varma palett: bär för
+Recept.se, saffran för Köket, örtgrönt för Tasteline och plommon för Arla.
+Tonerna är mörkare än palettens egna, eftersom `--saffron` och `--herb` är för
+ljusa för text på ljus botten, och bottnen är samma ton utspädd. Plommon är den
+enda färgen som inte redan fanns. Ingen blå eller grå: de är de enda som hade
+synts som främmande mot det gräddvita.
 
-Bildanropet är det enda undantaget, och det är avsiktligt. Tastelines
-`media_details` försvinner helt så fort `_fields` används på den endpointen,
-oavsett om man ber om en storlek eller flera, och då återstår bara originalet
-på upp till 2560 px — för en bild som visas i 64 px. Ofiltrerat kostar anropet
-omkring 150 kB för tjugofem bilder men ger miniatyrer på 424 px, vilket sparar
-flera megabyte.
+Pillret bär varumärket och inte adressen, så Köket.se står som **Köket**;
+toppdomänen är kvar bara hos Recept.se, där varumärket behöver den för att
+betyda något. Skärmläsaren får hela sajtnamnet ur länkens aria-label.
+
+**Råvaran står över sina länkar, inte bredvid dem.** Sex piller behöver omkring
+370 px och hade 267 kvar bredvid ett råvarunamn på en telefon, så raden blev
+ett litet block i stället: namnet på en rad, länkarna under. Där får de 343 px
+och lägger sig på två rader, fyra och två, i stället för att brytas ojämnt
+bredvid namnet. På en bredare skärm står alla sex på en rad.
+Listan hette tidigare "Fler recept på råvarorna" och stod under receptkorten
+som ett komplement. Med korten borta är den inte längre ett komplement utan
+innehållet, och rubriken är appens: **Recept på det som är billigt**.
+
+Övriga svenska sajter med samma struktur, om listan ska växa: Receptfavoriter
+(`/recept/<råvara>/`). Willys, Hemköp, City Gross och Lidl har ingen — och
+Kokaihop, Matklubben och Matgeek ser ut att ha det men serverar ett enskilt
+recept på vilken adress som helst.
+
+Recept.se stod först i den sista gruppen, och det var fel: mätningen testade
+deras `/recept/`-väg, som mycket riktigt svarar med ett recept på vad som
+helst, medan kategorierna ligger under `/kategori/`. Lärdomen är att en sajt
+kan ha båda sorternas vägar, och att "serverar allt på vilken adress som
+helst" gäller den väg man testade, inte sajten.
+
+Köket.se stod i sin tur i gruppen som "har ingen", och även det var fel: de
+har både ett råvaruträd under `/mat/ingredienser/` och lösa sidor på roten.
+Samma lärdom åt andra hållet — ett nej gäller den form man provade, och en
+sajt kan ha mer än en form. Det misstaget avslöjar sig heller inte självt:
+en felaktig slug ger en 404 så fort någon klickar, medan en sajt som
+felaktigt sagts sakna sidor bara uteblir ur appen.
+
+## Vilka råvaror som räknas
+
+**Bara rabatterade huvudråvaror kommer med.** En rätt byggs kring något som är
+nedsatt — kyckling, fläskfilé, köttfärs — inte kring smöret eller grädden i
+den. Sådana ingredienser finns i nästan varje recept och säger inget om vad man
+ska laga, så resten av rean sållas bort i
+[ingredient-candidates.ts](src/app/core/ingredient-candidates.ts), hur stor
+rabatten än är. Som mest tio råvaror visas, och eftersom erbjudandena kommer
+med störst rabatt först är det de bästa fynden som blir kvar.
+
+[main-ingredients.ts](src/app/core/main-ingredients.ts) håller listan över
+vad som räknas: kött, fisk, fågel, korv och de vegetariska huvudråvarorna.
+Ägg stod där till en början men är struket: ett ägg på rea säger inte vad
+man ska laga. Matchningen görs per ord och godtar både början och slutet,
+för svenska varunamn sätter ihop råvaran åt båda hållen — "kycklinglårfilé"
+börjar med den, "blandfärs" slutar med den. Ordningen i listan avgör vid
+flera träffar, så falukorv blir Falukorv och inte Korv.
+
+Att godta ordets början och slut kräver undantag, och de står i samma
+lista i två former. `except` stryker ordet: kaffebönor är inte bönor,
+korvbröd är inte korv, kontaktlinser är inte linser, och "färsk" börjar på
+"färs" utan att ha med köttfärs att göra. Att det är ordet och inte
+rubriken som stryks är poängen — "Färsk köttfärs" är fortfarande köttfärs.
+
+`notWith` slår i stället ut hela posten när ordet står var som helst i
+rubriken, och behövs när sammansättningen skrivs isär. "Kaffebönor" fångas
+av `except`, men **"Kaffe Hela bönor" stod i den riktiga rean** och har
+kaffet i ett eget ord — varje ord för sig är oskyldigt, och bara rubriken
+som helhet avslöjar att det är kaffe. Eftersom det slår ut posten helt
+används det bara där ordet aldrig kan stå bredvid råvaran på riktigt.
+
+Alla undantagen har dykt upp i riktiga erbjudanden. Ändringen mättes mot
+841 unika varurubriker från Stockholm, Göteborg, Malmö och Uppsala: av de
+139 som klassades som en huvudråvara föll exakt en bort, kaffet.
+
+En ny rad i listan behöver en rad i [recipe-sites.ts](src/app/core/recipe-sites.ts)
+också, annars blir varan en rea utan länkar. Ett test faller när tabellen
+släpar efter.
+## Rabattsidan
+
+Knappen **Visa rabatter** vid rubriken leder till rean själv: varorna som
+råvarulistan bygger på, en kedja i taget. Kedjorna ligger hopfällda var för
+sig — man handlar i en butik åt gången — och en utfälld kedja visar sin rea
+indelad i varugrupper. Avdelningar man fäller ihop stannar ihopfällda och
+gäller alla kedjor: det är hushållsvaror man inte bryr sig om, inte
+hushållsvaror hos Lidl. Sidan ligger i
+[discount-page.component.ts](src/app/components/discount-page.component.ts).
+
+**Bara huvudråvaror** är ett filter överst på sidan. Påslaget visas bara det
+som [main-ingredients.ts](src/app/core/main-ingredients.ts) känner igen som
+något man bygger en måltid kring, alltså exakt samma gräns som råvarulistan
+drar — kaffe, tvättmedel och bananer faller bort. Den som kommit hit för att
+se vad som är värt att laga av slipper då bläddra förbi resten av rean.
+
+Filtret är en lins på sidan och inte ett urval i appen: siffran på knappen
+"Visa rabatter" räknar fortfarande hela rean, för det är den man vill veta
+storleken på innan man går in, och råvarulistan rörs inte alls. Själva
+sållningen görs ändå i [app.component.ts](src/app/app.component.ts), som äger
+erbjudandena; sidan ritar knappen och säger till när den trycks, precis som
+den gör med varugrupperna. Valet sparas mellan besöken av samma skäl som de
+hopfällda avdelningarna — den som vill se maten vill se maten nästa gång
+också.
+
+Kedjorna står kvar i listan även när filtret tömt dem, eftersom en kedja som
+försvinner är en gåta medan en kedja med noll är ett svar. Blev allt noll
+säger sidan det i klartext och påminner om att filtret går att stänga av.
 
 ## Inställningar
 
@@ -248,8 +435,8 @@ Platsknappen sitter på rubrikraden och är fylld som reglaget, eftersom en
 textlänk bredvid en versalrubrik lätt läses som ännu en rubrik.
 
 Kugghjulet uppe till höger öppnar inställningsmenyn. En **prick** på kugghjulet
-visar att något är påslaget, så att en inställning som ändrar hela receptlistan
-inte kan glömmas bort bakom en stängd meny.
+visar att något är påslaget, så att en inställning som ändrar hela listan inte
+kan glömmas bort bakom en stängd meny.
 
 Det stod en siffra där först, men den räknade både uteslutna varor och
 svenskfiltret och gick därför inte att tolka: tre uteslutna varor plus filtret
@@ -264,8 +451,8 @@ den stängs.
 
 ### Bara svenskt kött
 
-Kryssrutan kräver att **kött, chark och fågel** är märkta svenska för att ge
-receptförslag — i rubriken eller i beskrivningen: "Svensk nötfärs", "Ursprung
+Kryssrutan kräver att **kött, chark och fågel** är märkta svenska för att
+räknas — i rubriken eller i beskrivningen: "Svensk nötfärs", "Ursprung
 Sverige", "Sverige/Kronfågel".
 
 Kravet gäller bara kött. Fisk, ägg, ost och grönsaker släpps igenom oavsett,
@@ -285,31 +472,15 @@ det inte, i ordets svenska betydelse.
 
 ### Uteslutna matvaror
 
-Här anger man varor man inte vill ha receptförslag på — för allergier, för att man inte äter dem, eller
-för att man tröttnat. Listan sparas mellan besöken och fältet föreslår de
-råvaror appen känner igen.
+Här anger man varor man inte vill se — för allergier, för att man inte äter
+dem, eller för att man tröttnat. Listan sparas mellan besöken och fältet
+föreslår de råvaror appen känner igen.
 
-Uteslutningen gäller **både erbjudandet och receptet**. Är fläsk uteslutet blir
-fläskfilén aldrig en sökterm, och recept som innehåller fläsk kastas även när
-de hittades på något annat. Det senare är nödvändigt: en laxrea kan mycket väl
-ge "Laxgryta med saffran", och den som kryssat ur saffran vill inte se den.
-
-Hur receptets innehåll prövas skiljer sig åt mellan källorna, eftersom de
-lämnar ut olika saker:
-
-- **Tasteline** ger ingredienstermer som id:n, så de uteslutna orden slås upp
-  som termer i samma vända som råvarorna och recept med de term-id:na kastas.
-- **Zeta** ger ingredienslistan i klartext, så den prövas direkt.
-- **Båda** prövas dessutom mot rubriken, som ett extra nät när ordet inte finns
-  som ingrediens.
-
-Rubriknätet skiljer inte på "med" och "utan", så "Laxgryta utan saffran"
-försvinner också. Att kasta ett recept för mycket är det säkra felet när skälet
-kan vara en allergi.
-
-En uteslutning på flera ord gäller bara varan, inte recepten: `färsk kyckling`
-säger något om varans skick i butiken, inte att all kyckling ska bort ur
-matsedeln.
+Uteslutningen gäller erbjudandet: är fläsk uteslutet blir fläskfilén aldrig en
+rad i listan, hur billig den än är. Den prövade förut också receptens
+ingredienslistor — Tastelines termer som id:n, Zetas i klartext, och bådas
+rubriker som extra nät — men med receptkorten borta finns inga recept i appen
+att pröva, bara varor.
 
 Ett ensamt ord matchar ordets början och slut, precis som råvaruigenkänningen.
 Det gör att "fläsk" fångar både "Fläskytterfilé" och "Bacon/Stekfläsk" — vilket
@@ -336,25 +507,6 @@ Priset för att beskrivningen läses är att den också nämner sådant som inte
 varan — märke, ursprung, jämförpris — så en uteslutning kan träffa bredare än
 man tänkt. Att utesluta för mycket är dock det säkra felet när skälet är en
 allergi.
-
-## Tid att laga
-
-Mellan kedjorna och recepten står tre kryssrutor på rad: `< 30`, `30–60` och
-`> 60` minuter. Enheten står i rubriken så att rutorna kan hållas korta nog att
-rymmas bredvid varandra på en telefon. Uppläst är de utskrivna — "< 30" säger
-ingenting i en skärmläsare — och varje ruta visar hur många av de hittade
-recepten den rymmer.
-
-Tiden kommer från receptkällans `totalDuration`, som anges i sekunder. Källan
-skriver 0 när receptet saknar tidsuppgift, och noll minuter vore en lögn, så
-det blir null i appen. **Recept utan tid visas bara när alla tre rutorna är
-ikryssade**, alltså när man inte filtrerar på tid alls: att lägga dem i ett
-spann vore att lova en tid källan inte anger, och att alltid dölja dem vore att
-kasta bort recept i onödan.
-
-Gränserna räknas uppåt — 30 minuter hamnar i mittenspannet, inte i det snabba.
-Filtret arbetar på de redan hämtade recepten, så ett kryss syns direkt utan
-nytt anrop.
 
 ## Favoriter
 
@@ -386,6 +538,21 @@ innehållet fritt från hakskäran och hemindikatorn.
 Notera att Safari kommer ihåg platstillståndet per webbplats. Har du nekat
 platsen en gång måste den slås på igen under Inställningar → Safari →
 Plats, annars är ortssökningen vägen framåt.
+
+**Länkarna lämnar aldrig appen.** Varje piller i råvarulistan har
+`target="_blank"`, så receptsidan öppnas vid sidan av i stället för att ersätta
+appen. Listan, orten och kryssen står kvar precis som de var när man kommer
+tillbaka, och ingenting hämtas om. Hur själva återgången ser ut är plattformens
+sak: från hemskärmen lägger iOS receptsidan som ett lager ovanpå appen med en
+**Klar**-knapp uppe till vänster, i en vanlig webbläsare blir det en ny flik
+att växla till, och i Xcode-appen är det Capacitor som avgör — ett av de
+beteenden som bara går att se på en riktig telefon.
+
+Alternativet, att låta länkarna öppnas i samma vy, vore sämre just på
+hemskärmen: där finns varken adressfält eller bakåtknapp, så man skulle sitta
+fast på receptsajten med bara svepgesten kvar. Och skulle iOS slänga ut appen
+ur minnet ändå ligger plats, kedjor, favoriter och uteslutningar i
+`localStorage` — man möts av samma inställningar, bara rean hämtas om.
 
 ## iPhone-app i Xcode
 
@@ -507,7 +674,7 @@ Två saker att väga in, utöver koden:
 
 ## Tester
 
-209 test i arton filer:
+240 test i arton filer:
 
 - **[grocery-brands.spec.ts](src/app/core/grocery-brands.spec.ts)** täcker
   sållningen: att ICA:s och Coops alla butiksformat hittar rätt varumärke, att
@@ -536,16 +703,19 @@ Två saker att väga in, utöver koden:
   håller kaffebönor och färskost utanför, och — själva poängen — att smör,
   grädde och bakpulver svarar null.
 - **[ingredient-candidates.spec.ts](src/app/core/ingredient-candidates.spec.ts)**
-  täcker urvalet av söktermer: att bara huvudråvaror räknas mot gränsen, att
+  täcker urvalet av råvaror: att bara huvudråvaror räknas mot gränsen, att
   samma råvara tas en gång, och att erbjudandenas ordning behålls.
-- **[recipes.service.spec.ts](src/app/core/recipes.service.spec.ts)** täcker
-  betygsgränsen och röstgränsen med sina gränsfall, att icke-mat aldrig ens
-  slås upp, termrangordningen med sina
-  gränsfall ("smörgåsgurka" är inte smör), att en vara räknas en gång även när
-  receptet taggats med flera av dess termer, att recepten varvas över varorna,
-  och att bara de behållna receptens bilder hämtas.
-- **[recipe-list.component.spec.ts](src/app/components/recipe-list.component.spec.ts)**
-  täcker fem recept i taget och att korten länkar ut med `rel="noopener"`.
+- **[recipe-sites.spec.ts](src/app/core/recipe-sites.spec.ts)** täcker
+  länktabellen: att en rad utan avvikelser ger alla sex adresserna byggda av
+  råvarunamnet, att sajter som saknar råvaran hoppas över, att Köket.se:s
+  nästlade grenar och lösa rotsidor blir rätt adresser, att Arlas egna namn på
+  styckningarna följs, och — själva skyddsnätet — att varje huvudråvara appen
+  känner till har minst en länk.
+- **[ingredient-links.component.spec.ts](src/app/components/ingredient-links.component.spec.ts)**
+  täcker listan: en rad per råvara i rabattordning, att varje sajt som har
+  råvaran får ett piller, att pillren länkar ut med `rel="noopener"`, att
+  skärmläsaren får hela meningen med sajtens fulla namn, och att kedjorna
+  skiljs från receptsajterna med färg.
 - **[food-exclusions.spec.ts](src/app/core/food-exclusions.spec.ts)** täcker
   uteslutningarna: att ordet fångas i början och slutet av ett sammansatt
   varunamn, att det matchar via råvaran när rubriken stavar annorlunda, att en
@@ -553,17 +723,6 @@ Två saker att väga in, utöver koden:
   riktiga butikstexter som underlag — "färsk kyckling" stoppar KYCKLINGSTEAK
   men inte den djupfrysta KYCKLINGFILÉ — och att samma vara inte kan läggas
   till två gånger.
-- **[cooking-time.spec.ts](src/app/core/cooking-time.spec.ts)** täcker
-  tidsspannen: att gränserna räknas uppåt, att flera spann kan visas samtidigt,
-  och att recept utan tidsuppgift försvinner så fort man börjar filtrera.
-- **[cooking-time-filter.component.spec.ts](src/app/components/cooking-time-filter.component.spec.ts)**
-  täcker rutan: de korta etiketterna, enheten i rubriken, antalet per spann och
-  att den upplästa etiketten är utskriven.
-- **[seasons.spec.ts](src/app/core/seasons.spec.ts)** täcker säsongsregeln mot
-  fasta datum, så att testerna inte beror på när de körs: att julen sållas bort
-  i augusti men inte i december, att kräftskivan är omvänt, och att "sallad i
-  juli", "julienneskurna grönsaker" och "knäckebröd" inte förväxlas med
-  högtider.
 - **[origin.spec.ts](src/app/core/origin.spec.ts)** täcker svenskmärkningen,
   vilka råvaror som räknas som kött, att kött utan ursprungsuppgift räknas som
   okänt och inte som svenskt, och att fisk och grönsaker släpps igenom oavsett.
@@ -585,25 +744,24 @@ Paletten är varm och matglad, inte neutral. En receptapp ska göra en sugen på
 att laga något, och ett grått gränssnitt gör inte den saken.
 
 Grunden är gräddvit med en mjuk glöd av saffran och tomat i toppen, texten
-mörkbrun i stället för grafit, och accenterna hämtade ur maten själv: tomat för
-knappar och val, saffran för betyg, örtgrönt för det snabba och bär för den
-andra receptkällan. Färgen sitter i accenterna och inte i ytorna, så att
-receptbilderna får vara det som lyser.
+mörkbrun i stället för grafit, och accenterna hämtade ur maten själv: tomat,
+saffran, örtgrönt, bär och plommon. Färgen sitter i accenterna och inte i
+ytorna.
 
 Färgen bär också information i stället för att bara dekorera:
 
 - **Kedjornas kryssrutor** fylls med kedjans egen färg, så Coops gröna och
   Willys röda syns direkt i listan.
-- **Tidsspannen** har varsin färg — grönt för vardagsmat, saffran för en vanlig
-  middag, tomat för långkok — men bara när spannet är valt, annars blir raden
-  en tavla av kulörer.
-- **Receptkällan** har sin egen ton: tomat för Tasteline, bär för Zeta.
-- **Priset** på reavaran är det enda i rött i receptkortet, eftersom det är
+- **Råvarulänkarna** har en färg per sajt: tomat för ICA och Coops gröna för
+  Coop, samma som kedjorna har i kryssrutelistan, och sedan bär för Recept.se,
+  saffran för Köket, örtgrönt för Tasteline och plommon för Arla. Färgen gör
+  att man hittar tillbaka till den sajt man brukar välja utan att läsa hela
+  raden.
+- **Priset** på reavaran är det enda i rött på rabattsidan, eftersom det är
   fyndet man är där för.
 
-Receptbilderna ligger i 92 px i stället för 64, och rubrikerna klipps till två
-rader så att korten blir lika höga. Ytorna är fortfarande ljusa och linjerna
-hårfina — det är accenterna som fått färg, inte bakgrunden.
+Ytorna är ljusa och linjerna hårfina — det är accenterna som har fått färg,
+inte bakgrunden.
 
 ### Typsnitt
 
@@ -612,13 +770,12 @@ Tre nivåer, med olika uppgifter:
 | Nivå | Typsnitt | Var |
 | --- | --- | --- |
 | Störst | **Permanent Marker** | Ortnamnet, inställningsmenyns titel |
-| Rubriker | **Commissioner** | Recepttitlarna, "PLATS", "KEDJOR NÄRA DIG", "LAGA AV VECKANS REA" |
+| Rubriker | **Commissioner** | Råvarunamnen, pillren, "PLATS", "KEDJOR NÄRA DIG" |
 | Allt annat | Systemfonten | Brödtext, priser och siffror |
 
 Markörfonten är för tung för brödtext och för siffror. Commissioner är vald för
 att den är smal och lågkontrastig, håller ihop även spärrad i versaler och
-fungerar lika bra i en recepttitel som i en etikett — det är den som knyter
-ihop korten med kortrubrikerna. Systemfonten får bära brödtext och siffror, där
+fungerar lika bra i ett råvarunamn som i en etikett. Systemfonten får bära brödtext och siffror, där
 den redan gör sitt jobb och inte kostar något att ladda.
 
 Fonterna ligger i [src/assets/fonts](src/assets/fonts) i stället för att länkas
@@ -681,7 +838,7 @@ och service workern kräver.
 
 Rabattsidan är just därför en vy och inte en rutt. Den byter adress till
 `#rabatter` via `history.pushState`, så att telefonens bakåtgest tar en tillbaka
-till recepten i stället för att lämna appen — men fragmentet skickas aldrig till
+till råvarulistan i stället för att lämna appen — men fragmentet skickas aldrig till
 servern, så en omladdning på rabattsidan hämtar samma `index.html` som vanligt.
 En riktig sökväg hade krävt både `@angular/router` och en 404-omskrivning.
 
@@ -715,8 +872,7 @@ rabattsiffra. API:et är öppet men odokumenterat; går det sönder är det
 [`TjekService`](src/app/core/tjek.service.ts) och mappningen i
 [`OffersService`](src/app/core/offers.service.ts) som behöver ses över.
 
-Receptmatchningen är en gissning, inte en varukoppling. Appen vet inte att
-butikens "Kycklinglårfilé" och Tastelines "Kyckling" är samma sak i annat än
-namnet, så ett recept kan råka föreslås på fel vara. Betygen är Tastelines egna
-besökarbetyg; appen kräver minst fem röster, och antalet står i listan så att
-man kan väga in det själv därutöver.
+Råvaruigenkänningen är en gissning, inte en varukoppling. Appen läser butikens
+rubrik och drar slutsatsen att "Kycklinglårfilé" är kyckling, så en vara kan
+hamna på fel rad. Vad sajterna sedan har för recept på den råvaran vet appen
+ingenting om — den länkar bara dit, och urvalet är sajternas eget.
