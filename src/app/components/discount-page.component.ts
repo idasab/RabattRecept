@@ -61,19 +61,23 @@ import { OfferListComponent } from './offer-list.component';
             {{ groups.length }} {{ groups.length === 1 ? 'kedja' : 'kedjor' }}
           </p>
 
-          <!-- Knappen säger vad den gör, inte vad som gäller: "Bara
-               huvudråvaror" är åtgärden, och att den är på syns på att den
-               är fylld och på aria-pressed. -->
-          <button
-            *ngIf="groups.length"
-            type="button"
-            class="only"
-            [class.on]="onlyMainIngredients"
-            [attr.aria-pressed]="onlyMainIngredients"
-            (click)="mainIngredientsToggled.emit()"
-          >
+          <!-- Rutan säger vad som gäller, inte bara vad kontrollen gör. Ett
+               fyllt piller är svårt att läsa av: man ser en färg, och måste
+               veta vilken av de två som betyder på. Ett kryss är entydigt
+               utan att man sett det andra läget, och det är samma form som
+               kedjefiltret redan använder.
+
+               Det är en riktig kryssruta och inte en knapp med aria-pressed,
+               för det är vad den är: ett filter som är i eller ur. Då går den
+               också att slå på med mellanslag. -->
+          <label *ngIf="groups.length" class="only" [class.on]="onlyMainIngredients">
+            <input
+              type="checkbox"
+              [checked]="onlyMainIngredients"
+              (change)="mainIngredientsToggled.emit()"
+            />
             Bara huvudråvaror
-          </button>
+          </label>
         </div>
       </div>
 
@@ -254,8 +258,11 @@ import { OfferListComponent } from './offer-list.component';
       .only {
         display: inline-flex;
         align-items: center;
+        gap: 7px;
         min-height: 34px;
-        padding: 0 12px;
+        /* Mindre luft till vänster: rutan väger tyngre än en bokstav och
+           skulle annars se ut att ligga för långt in i pillret. */
+        padding: 0 12px 0 10px;
         border: 1.5px solid var(--border-strong);
         border-radius: 13px;
         background: transparent;
@@ -278,6 +285,33 @@ import { OfferListComponent } from './offer-list.component';
         border-color: transparent;
         background: var(--accent-soft);
         color: var(--accent);
+      }
+
+      /* Samma riktiga ruta som kedjefiltret ritar om, en aning mindre för att
+         rymmas i pillret. Krysset ligger i bakgrunden som en SVG, så det
+         följer rutans storlek utan ett extra element att hålla i linje. */
+      .only input {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        border: 1.5px solid var(--border-strong);
+        border-radius: 5px;
+        background: transparent;
+        -webkit-appearance: none;
+        appearance: none;
+        cursor: pointer;
+        transition: background-color 130ms ease, border-color 130ms ease;
+      }
+
+      .only input:checked {
+        border-color: var(--accent);
+        background: var(--accent) 50% 50% / 10px 8px no-repeat
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5.2 4.3 8.5 11 1.5' fill='none' stroke='%23f3f2ef' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
+
+      .only:hover input {
+        border-color: var(--accent);
       }
 
       .group {

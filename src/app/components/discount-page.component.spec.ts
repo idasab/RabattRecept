@@ -207,14 +207,15 @@ describe('DiscountPageComponent', () => {
   it('erbjuder filtret för huvudråvaror och säger till när det trycks', () => {
     setGroups([group('Willys', 7)]);
 
-    const knapp = host().querySelector<HTMLButtonElement>('.only');
-    expect(knapp?.textContent?.trim()).toBe('Bara huvudråvaror');
-    // Avstängt från början, och knappen säger det även för en skärmläsare.
-    expect(knapp?.getAttribute('aria-pressed')).toBe('false');
+    const ruta = host().querySelector<HTMLInputElement>('.only input');
+    expect(host().querySelector('.only')?.textContent?.trim()).toBe('Bara huvudråvaror');
+    // Avstängt från början. Kryssrutan säger det av sig själv, på skärmen och
+    // för en skärmläsare, utan ett aria-attribut som kan hamna ur fas.
+    expect(ruta?.checked).toBeFalse();
 
     let tryck = 0;
     fixture.componentInstance.mainIngredientsToggled.subscribe(() => (tryck += 1));
-    knapp?.click();
+    ruta?.click();
 
     // Sidan sållar inte själv: den säger till, och appen skickar tillbaka
     // ett nytt läge och färre erbjudanden.
@@ -225,7 +226,7 @@ describe('DiscountPageComponent', () => {
     fixture.componentInstance.onlyMainIngredients = true;
     setGroups([group('Willys', 7)]);
 
-    expect(host().querySelector('.only')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host().querySelector<HTMLInputElement>('.only input')?.checked).toBeTrue();
     expect(host().querySelector('.only')?.classList).toContain('on');
 
     // Kedjan står kvar men tom när filtret rensat den, och då behövs en
