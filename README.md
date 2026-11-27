@@ -387,6 +387,124 @@ Notera att Safari kommer ihåg platstillståndet per webbplats. Har du nekat
 platsen en gång måste den slås på igen under Inställningar → Safari →
 Plats, annars är ortssökningen vägen framåt.
 
+## iPhone-app i Xcode
+
+Genvägen på hemskärmen är en webbsida med en ikon. Ska appen ligga i App
+Store, fråga om platsen som en app frågar och synas i appväxlaren, behövs ett
+Xcode-projekt runt samma kod. Det gör [Capacitor](https://capacitorjs.com):
+webbygget hamnar i en WKWebView och resultatet är en iOS-app, inte en genväg
+till en sajt. Koden är densamma — appen och sidan på GitHub Pages byggs ur
+samma `src/`, och en rättning i appen är en rättning på webben.
+
+Allt som går att förbereda från Windows är förberett. Resten kräver en Mac,
+eftersom Xcode bara finns där.
+
+### Vad som ligger i repot
+
+| Fil eller kommando | Vad den gör |
+| --- | --- |
+| `capacitor.config.ts` | Bundle-ID, appnamn, bakgrundsfärg och webbvyns kanter. |
+| `ios/` | Xcode-projektet. Det ligger i repot, för inställningarna i det är gjorda för hand och ska inte behöva göras om. |
+| `npm run build:ios` | Webbygget för appen, till `dist/native`. |
+| `npm run sync:ios` | Bygger och kopierar in bygget i `ios/`. Körs före varje körning i Xcode. |
+| `npm run open:ios` | Öppnar projektet i Xcode. Bara på macOS. |
+| `python tools/generate-ios-assets.py` | Ritar om appikonen och startbilden, när `generate-icons.py` ritat om motivet. |
+
+Bygget för appen är inte samma som det för Pages. Pages-bygget har base href
+`/RabattRecept/` eftersom det ligger i en underkatalog; i appen ligger
+filerna i roten. En base href som pekar fel ger en vit skärm utan
+felmeddelande, så de hålls isär: `--configuration native` sätter `/` och
+skriver till `dist/native`, som `webDir` pekar på.
+
+Samma bygge stänger av service workern. I appen ligger filerna redan lokalt i
+paketet, så offlineskalet fyller ingen funktion — och en service worker som
+cachat dem skulle servera den gamla appen efter en uppdatering från App Store.
+
+### Första gången på Macen
+
+1. Installera Xcode från App Store, och Node 22 eller senare. CocoaPods
+   behövs inte: Capacitor 8 drar in plugin-koden med Swift Package Manager.
+2. Hämta repot, `npm install`, `npm run sync:ios`, `npm run open:ios`.
+3. I Xcode, markera målet **App** → **Signing & Capabilities**: kryssa i
+   *Automatically manage signing* och välj ett Team. Ett vanligt Apple-ID
+   räcker för att köra appen på sin egen telefon i sju dagar åt gången. För
+   TestFlight och App Store krävs Apple Developer Program, 99 dollar om året.
+4. Koppla in iPhonen, välj den som mål och tryck på Run. Första gången måste
+   utvecklarcertifikatet godkännas på telefonen, under **Inställningar →
+   Allmänt → VPN och enhetshantering**.
+
+Sedan är rutinen `npm run sync:ios` efter varje ändring i `src/`, och Run i
+Xcode. Webbygget kopieras till `ios/App/App/public`, så ändringar som inte
+synkats syns inte i appen.
+
+### Inställningar som är gjorda, och varför
+
+- **Bundle-ID `se.rabattrecept.app`.** Det är gissat och går att byta — men
+  bara nu. Efter första uppladdningen till App Store Connect hör det till
+  appen för all framtid. Det räcker inte att ändra i `capacitor.config.ts`
+  när `ios/` redan finns: det sitter också i Xcode-projektet, under
+  **Signing & Capabilities → Bundle Identifier**.
+- **Bara iPhone, bara stående.** Manifestet begär stående på webben och
+  listorna är ritade för en telefon på höjden. En app som också säger sig
+  vara en iPad-app måste klara alla fyra riktningar och en stor skärm, och
+  det gör den inte. Ändras i Xcode under **General → Supported Destinations**.
+- **Ljust läge, alltid.** Stilmallen sätter `color-scheme: light`, så
+  `UIUserInterfaceStyle` är `Light` i `Info.plist`. Utan den ritar iOS
+  tangentbord och systemdialoger mörka ovanpå ett gräddvitt gränssnitt.
+- **Platsfrågans text.** `NSLocationWhenInUseUsageDescription` är texten i
+  systemdialogen. Den måste finnas — utan den kraschar appen i stället för
+  att fråga — och den säger vad positionen används till. Koordinaterna
+  skickas till erbjudande-API:et för att hitta butikerna, så den lovar inte
+  att de stannar i telefonen.
+- **Positionen går genom Capacitors plugin i appen.** `LocationService` väljer
+  väg med `Capacitor.isNativePlatform()`. I en WKWebView inuti en app svarar
+  `navigator.geolocation` inte pålitligt: lovet hör till appen och ska frågas
+  av appen. På webben är allt som förut.
+
+### Titta på appbygget utan Mac
+
+Att bygget för appen renderar går att se i en vanlig webbläsare, innan någon
+Mac är inblandad:
+
+```bash
+npm run build:ios
+python -m http.server 4310 --directory dist/native
+```
+
+Konsolen klagar då på att `ngsw-worker.js` saknas. Det är väntat och gäller
+bara här: appbygget innehåller ingen service worker, och villkoret som hoppar
+över registreringen frågar efter appen. En vanlig webbläsare är inte appen, så
+den försöker ändå. I iOS-appen svarar `Capacitor.isNativePlatform()` ja och
+registreringen uteblir.
+
+### Vad som inte går att prova härifrån
+
+Två saker visar sig först på en riktig telefon:
+
+**Att API:erna svarar.** Anropen kommer från `capacitor://localhost` i appen,
+inte från en vanlig sajt, och ett API som är kräset med CORS kan säga nej åt
+det hållet fast det säger ja på webben. Slutar erbjudandena eller ortsökningen
+fungera i appen men inte på webben är det detta. Svaret ligger färdigt och
+utkommenterat i `capacitor.config.ts`: `CapacitorHttp` lägger om `fetch` och
+XHR till native och går förbi CORS helt.
+
+**Platsfrågan.** Att dialogen kommer, att ett nej blir rätt felmeddelande och
+att "sök på en ort" tar vid.
+
+### Innan App Store
+
+Två saker att väga in, utöver koden:
+
+- **Apples regel 4.2 om minsta funktionalitet.** En app som inte är mer än en
+  webbsida i ett skal blir avvisad. Den här ber om platsen, minns favoriter
+  och har något att visa utan nät, och det är argumenten — men det är Apple
+  som avgör, och det är värt att veta innan tiden läggs på en uppladdning.
+- **Datakällan.** Erbjudandena och kedjornas namn kommer från Tjeks öppna men
+  odokumenterade API, och recepten ligger hos sajterna appen länkar till. Att
+  läsa dem i en webbläsare är en sak; att ge ut en app som vilar på dem är en
+  annan, och den frågan är värd ett svar innan appen ligger i någon annans
+  butik.
+
 ## Tester
 
 209 test i arton filer:

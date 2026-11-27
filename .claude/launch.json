@@ -6,6 +6,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["ng", "serve", "--port", "4300"],
       "port": 4300
+    },
+    {
+      "name": "rabatt-recept-native",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "4310", "--directory", "dist/native"],
+      "port": 4310
     }
   ]
 }

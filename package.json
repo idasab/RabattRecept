@@ -8,7 +8,10 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "test:ci": "ng test --watch=false --browsers=ChromeHeadless"
+    "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
+    "build:ios": "ng build --configuration production,native",
+    "sync:ios": "npm run build:ios && cap sync ios",
+    "open:ios": "cap open ios"
   },
   "private": true,
   "dependencies": {
@@ -19,6 +22,9 @@
     "@angular/platform-browser": "^19.2.25",
     "@angular/platform-browser-dynamic": "^19.2.25",
     "@angular/service-worker": "^19.2.25",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/geolocation": "^8.2.5",
+    "@capacitor/ios": "^8.6.3",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.1"
@@ -32,6 +38,7 @@
     "@angular-eslint/template-parser": "19.8.1",
     "@angular/cli": "^19.2.27",
     "@angular/compiler-cli": "^19.2.25",
+    "@capacitor/cli": "^8.6.3",
     "@types/jasmine": "~4.3.0",
     "@typescript-eslint/eslint-plugin": "^7.2.0",
     "@typescript-eslint/parser": "^7.2.0",
