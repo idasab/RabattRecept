@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Output, inject, signal } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Output, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
@@ -14,6 +14,7 @@ import { Place } from '../core/offers.models';
     <div class="search">
       <label class="field">
         <input
+          #field
           type="search"
           name="place"
           autocomplete="off"
@@ -155,6 +156,17 @@ export class PlaceSearchComponent {
   readonly results = signal<Place[]>([]);
 
   @Output() readonly picked = new EventEmitter<Place>();
+
+  @ViewChild('field') private field?: ElementRef<HTMLInputElement>;
+
+  /**
+   * Sätter markören i fältet. Används när något annat öppnar sökningen —
+   * pennan vid ortnamnet — så att man kan börja skriva direkt i stället för
+   * att först leta rätt på fältet som nyss dök upp.
+   */
+  focusInput(): void {
+    this.field?.nativeElement.focus();
+  }
 
   constructor() {
     this.typed
