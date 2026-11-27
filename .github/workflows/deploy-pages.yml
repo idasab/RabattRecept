@@ -36,7 +36,12 @@ jobs:
       # följer reponamnet.
       - run: npm run build -- --base-href /RabattRecept/
 
+      # enablement ställer om Pages till att publiceras härifrån, i stället
+      # för från main /docs. Utan den måste samma sak klickas fram en gång
+      # under Settings → Pages, och deploy-steget misslyckas tills dess.
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       # Angulars browser-byggare skriver till dist/rabatt-recept, namnet från
       # angular.json — inte till dist/.
