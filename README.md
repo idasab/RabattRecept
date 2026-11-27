@@ -45,9 +45,10 @@ ut men står kvar: Karma-byggaren genererar en test-main som importerar
 testkörningen starta.
 
 Bygget använder fortfarande webpack-byggaren (`:browser`). Angular 19 erbjuder
-en migration till den esbuild-baserade byggaren, men den flyttar utdata till
-`dist/rabatt-recept/browser` och kräver därmed en ändring i
-`tools/build-pages.py`, så den är inte körd.
+en migration till den esbuild-baserade byggaren, men den lägger utdata i en
+`browser`-underkatalog, och två ställen pekar på dagens sökvägar: artefakten i
+publiceringsworkflowen och `webDir` i `capacitor.config.ts`. Båda skulle få
+flyttas med, så migrationen är inte körd.
 
 ## Kom igång
 
@@ -803,40 +804,40 @@ sh tools/fetch-font.sh
 
 ## Publicera till GitHub Pages
 
-```bash
-python tools/build-pages.py
-```
+Det sköter sig själv. En push till `main` kör
+[workflowen](.github/workflows/deploy-pages.yml), som bygger appen och lägger
+den på Pages. Inget bygge ligger i källträdet och ingen extra gren behövs —
+sidan har alltid det som står i `main`.
 
-Skriptet bygger appen med rätt base href till `docs/`, som GitHub Pages
-serverar. Committa och pusha sedan som vanligt — det blir en enda push,
-eftersom bygget ligger på samma gren som källkoden.
+Testerna körs först, så ett rött bygge publiceras inte. Workflowen går också
+att starta för hand under **Actions → Publicera på GitHub Pages → Run
+workflow**, vilket är vägen när man vill bygga om utan att ändra något.
 
-Första gången behöver GitHub ställas in: **Settings → Pages → Source: Deploy
-from a branch**, gren `main`, mapp `/docs`. Appen hamnar på
-`https://<användare>.github.io/RabattRecept/`. Pages kräver att repot är
-publikt, om man inte betalar för planen.
+Första gången behöver GitHub ställas in: **Settings → Pages → Source: GitHub
+Actions**. Appen hamnar på `https://<användare>.github.io/RabattRecept/`.
+Pages kräver att repot är publikt, om man inte betalar för planen.
 
 Adressen är skiftlägeskänslig: `/RabattRecept/` fungerar, `/rabattrecept/` ger
 404. Det går inte att ändra — det sitter i GitHubs servrar och följer
 reponamnet. Lägg appen på hemskärmen en gång med rätt adress, då är det en
 engångssak.
 
-Tre saker som måste stämma, och som skriptet sköter:
+Två saker workflowen måste få rätt, och som den sköter:
 
 - **Base href.** Pages serverar projektet i en underkatalog, så appen byggs med
   `--base-href /RabattRecept/`. Utan det pekar alla tillgångar fel. Service
   workern följer med automatiskt: `ngsw.json` får samma prefix.
-- **`.nojekyll`.** Utan den filen kör Pages allt genom Jekyll först, som
-  hoppar över filer och kataloger som börjar med understreck. Den skrivs efter
-  bygget, eftersom bygget tömmer katalogen.
-- **Bygg inte för hand i Git Bash.** MSYS översätter argument som ser ut som
-  sökvägar, så `--base-href /RabattRecept/` blir
-  `C:/Program Files/Git/RabattRecept/` och appen får en base href som pekar rakt
-  ut i tomma intet. Skriptet anropar npx utan skal och undgår det.
+- **Rätt katalog.** Angulars browser-byggare skriver till `dist/rabatt-recept`,
+  namnet ur `angular.json`, och inte till `dist/`. Det är den sökvägen
+  artefakten laddas upp från.
 
-Att bygget ligger i `docs/` i stället för på en egen `gh-pages`-gren är ett
-medvetet val: det syns i varje diff, men ger en enda gren och en enda push. I
-ett litet projekt med en utvecklare är en ren pushrutin värd mer än en ren diff.
+`.nojekyll` behövs inte längre. Den krävdes när Pages serverade en mapp i
+repot och körde allt genom Jekyll först; en uppladdad artefakt serveras som
+den är.
+
+`docs/` ligger kvar från den gamla rutinen, då bygget committades i
+källträdet och publicerades med `tools/build-pages.py`. Den katalogen
+serveras inte längre och kan tas bort tillsammans med skriptet.
 
 Appen fungerar bra på Pages i övrigt: den har ingen router och behöver därför
 ingen 404-omskrivning, och Pages serverar över HTTPS, vilket både geolocation
