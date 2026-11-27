@@ -24,6 +24,8 @@ men kompilerad och lintad, för den dagen den ska fram igen.
 | --- | --- | --- |
 | Angular | 19.2 | Kravet är `^18.19.1 \|\| ^20.11.1 \|\| >=22.0.0`, vilket Node 20.18.0 uppfyller. Angular 20 kräver Node `^20.19.0` och 22 kräver `^22.22.3`, så 19 är den högsta versionen den här maskinen kan köra — det fattas en patchversion av Node till 20. |
 | angular-eslint | 19.8.1 | Följer Angulars major. Den godtar ESLint `^8.57.0`, så uppsättningen kunde stanna på eslintrc i stället för flat config. Ett obundet `ng add` drar in senaste majorversionen och kräver då nyare Angular. |
+| Läsaren i appen | `@capgo/inappbrowser` 8.6 | Capacitors egen `@capacitor/inappbrowser` ger en webbvy med stängknapp men ingen egen knapp i listen, och jordgloben är poängen med läsaren. Capgos tar en `buttonNearDone` med valfri SF Symbol och säger till när den trycks. Se **Läsaren i appen**. |
+| Vägen ut ur appen | `@capacitor/app-launcher` 8.0 | Lämnar adressen till iOS när jordgloben trycks. `window.open` duger inte där, av skäl som står under **Läsaren i appen**. |
 | Erbjudanden | Tjek (`squid-api.tjek.com/v2`) | Samma källa som ereklamblad.se. Gratis, ingen nyckel, och skickar CORS-huvuden — därför kan telefonen hämta direkt utan mellanserver. |
 | Recept | ICA (`ica.se/recept/<råvara>/`), Coop (`coop.se/recept/<råvara>/`), Recept.se (`recept.se/kategori/<råvara>`), Köket.se (`koket.se/mat/ingredienser/<råvara>`), Tasteline (`tasteline.com/ingrediens/<råvara>/`) och Arla (`arla.se/recept/samling/<råvara>/`) | Bara länkar, inget hämtas och ingenting lagras. Att länka är fritt; en lagrad kopia faller på databasskyddet. Se **Receptsidor per råvara**. |
 | Ortssökning | Open-Meteo Geocoding | Gratis, ingen nyckel. Används bara när positionen inte går att få. |
@@ -552,14 +554,57 @@ appen. Listan, orten och kryssen står kvar precis som de var när man kommer
 tillbaka, och ingenting hämtas om. Hur själva återgången ser ut är plattformens
 sak: från hemskärmen lägger iOS receptsidan som ett lager ovanpå appen med en
 **Klar**-knapp uppe till vänster, i en vanlig webbläsare blir det en ny flik
-att växla till, och i Xcode-appen är det Capacitor som avgör — ett av de
-beteenden som bara går att se på en riktig telefon.
+att växla till, och i Xcode-appen tar appens egen läsare över — se **Läsaren i
+appen**.
 
 Alternativet, att låta länkarna öppnas i samma vy, vore sämre just på
 hemskärmen: där finns varken adressfält eller bakåtknapp, så man skulle sitta
 fast på receptsajten med bara svepgesten kvar. Och skulle iOS slänga ut appen
 ur minnet ändå ligger plats, kedjor, favoriter och uteslutningar i
 `localStorage` — man möts av samma inställningar, bara rean hämtas om.
+
+## Läsaren i appen
+
+I appen öppnas receptlänkarna i en läsare ovanpå råvarulistan i stället för i
+Safari. Det normala är att pröva två eller tre sajter innan man hittar ett
+recept man vill laga, och varje länk som lämnar appen kostar den resan ut och
+tillbaka igen. Pilen uppe till vänster stänger läsaren, och då står listan kvar
+som den var med de andra pillren kvar att trycka på.
+
+**Jordgloben längst till höger lämnar över sidan till Safari.** Den behövs för det
+läsaren inte är byggd för: spara sidan, dela den, eller logga in hos sajten med
+lösenordet som ligger i Safari och inte här. Den tar med sig sidan man läser och
+inte den man gick in på — har man klickat sig vidare från råvarusidan till ett
+recept är det receptet som ska över — och stänger läsaren på vägen, för en
+läsare kvar bakom Safari är en sida man redan gått vidare från.
+
+Tre saker om bygget, allt i
+[browser.service.ts](src/app/core/browser.service.ts):
+
+- **Vägen ut går genom systemet och inte genom `window.open`.** WKWebView
+  släpper bara igenom nya fönster som ett finger öppnat, och jordgloben trycks
+  i läsarens list — inte i appens webbvy. Fönstret hade uteblivit tyst, och
+  jordgloben bara stängt läsaren. `@capacitor/app-launcher` lämnar adressen
+  till iOS i stället.
+- **Sajtens egna `target="_blank"` stannar i läsaren**
+  (`openBlankTargetInWebView`). Annars lägger de sig som egna fönster ovanpå,
+  och pilen stänger fönstret i stället för att ta en tillbaka till listan.
+- **Listen bär appens gräddvita och mörkbruna**, satta som hexkoder i
+  tjänsten. Listen ritas av iOS och inte av webbvyn, så den ser inga
+  CSS-variabler; ändras paletten i [styles.css](src/styles.css) ska de två
+  följas åt.
+
+**På webben är pillret en vanlig länk som förut.** En webbsida kan inte visa en
+annan sajt inuti sig: Recept.se, Köket.se, Arla och Coop förbjuder det med
+`X-Frame-Options` och `frame-ancestors`, så en läsare byggd på en `iframe` hade
+mött en vit ruta hos fyra av de sex sajterna. Fliken man stänger för att komma
+tillbaka är webbläsarens egen version av samma sak, och `rel="noopener"` står
+kvar på pillret. Koden känner skillnaden på `Capacitor.isNativePlatform()`,
+samma väg som `LocationService` väljer mellan appens plats och webbläsarens.
+
+Skärmläsaren får veta vilket det blev: pillrets aria-label slutar på "öppnas i
+appens läsare" i appen och "öppnas i ny flik" på webben. Det är skillnad på en
+flik man stänger och en läsare man backar ur.
 
 ## iPhone-app i Xcode
 
@@ -634,6 +679,12 @@ synkats syns inte i appen.
   väg med `Capacitor.isNativePlatform()`. I en WKWebView inuti en app svarar
   `navigator.geolocation` inte pålitligt: lovet hör till appen och ska frågas
   av appen. På webben är allt som förut.
+- **Receptlänkarna går samma väg.** `BrowserService` väljer med samma fråga
+  mellan appens läsare och en ny flik, och drar in två plugin till:
+  `@capgo/inappbrowser` som är läsaren och `@capacitor/app-launcher` som är
+  vägen ut till Safari. Båda hämtas av `npm run sync:ios` genom Swift Package
+  Manager och står i `ios/App/CapApp-SPM/Package.swift`, som CLI:t skriver.
+  Se **Läsaren i appen**.
 
 ### Titta på appbygget utan Mac
 
@@ -665,6 +716,10 @@ XHR till native och går förbi CORS helt.
 **Platsfrågan.** Att dialogen kommer, att ett nej blir rätt felmeddelande och
 att "sök på en ort" tar vid.
 
+**Läsaren.** Att listen ritas med pilen och jordgloben, att jordgloben lämnar
+över rätt sida till Safari, och hur receptsajterna beter sig i en webbvy som
+inte är Safari. Logiken runtom är testad, men själva vyn är iOS.
+
 ### Innan App Store
 
 Två saker att väga in, utöver koden:
@@ -681,7 +736,7 @@ Två saker att väga in, utöver koden:
 
 ## Tester
 
-240 test i arton filer:
+260 test i tjugo filer:
 
 - **[grocery-brands.spec.ts](src/app/core/grocery-brands.spec.ts)** täcker
   sållningen: att ICA:s och Coops alla butiksformat hittar rätt varumärke, att
@@ -721,8 +776,15 @@ Två saker att väga in, utöver koden:
 - **[ingredient-links.component.spec.ts](src/app/components/ingredient-links.component.spec.ts)**
   täcker listan: en rad per råvara i rabattordning, att varje sajt som har
   råvaran får ett piller, att pillren länkar ut med `rel="noopener"`, att
-  skärmläsaren får hela meningen med sajtens fulla namn, och att kedjorna
-  skiljs från receptsajterna med färg.
+  skärmläsaren får hela meningen med sajtens fulla namn, att kedjorna skiljs
+  från receptsajterna med färg, och att klicket tas över av appens läsare i
+  appen men lämnas åt webbläsaren på webben.
+- **[browser.service.spec.ts](src/app/core/browser.service.spec.ts)** täcker
+  var länken hamnar: att den blir en ny flik på webben och en läsare i appen,
+  att läsaren får pilen och jordgloben, att sajtens egna nya fönster stannar
+  kvar i den, att jordgloben stänger läsaren och lämnar över sidan man står på
+  till systemet — inte den man gick in på — och att lyssnarna sätts en gång
+  hur många länkar man än öppnar.
 - **[food-exclusions.spec.ts](src/app/core/food-exclusions.spec.ts)** täcker
   uteslutningarna: att ordet fångas i början och slutet av ett sammansatt
   varunamn, att det matchar via råvaran när rubriken stavar annorlunda, att en

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
+import { BrowserService } from '../core/browser.service';
 import { IngredientLinks, RecipeSite, SiteLink } from '../core/recipe-sites';
 
 /**
@@ -46,6 +47,7 @@ const KLASS: Record<RecipeSite, string> = {
             target="_blank"
             rel="noopener noreferrer"
             [attr.aria-label]="label(row, link)"
+            (click)="open($event, row, link)"
           >
             {{ short(link) }}
           </a>
@@ -175,11 +177,40 @@ const KLASS: Record<RecipeSite, string> = {
   ],
 })
 export class IngredientLinksComponent {
+  private readonly browser = inject(BrowserService);
+
   @Input({ required: true }) links: readonly IngredientLinks[] = [];
 
-  /** Hela meningen för skärmläsare — länken själv är bara sajtens namn. */
+  /**
+   * Var länkarna öppnas: i appens läsare eller i en ny flik. Avgörs en gång
+   * och inte per klick — det är plattformen som bestämmer, och den byter
+   * inte medan appen är igång.
+   */
+  private readonly inApp = this.browser.inApp();
+
+  /**
+   * Hela meningen för skärmläsare — länken själv är bara sajtens namn. Vart
+   * den leder står med, för det är skillnad på en flik man stänger och en
+   * läsare man backar ur, och den som inte ser pillret får veta det här.
+   */
   label(row: IngredientLinks, link: SiteLink): string {
-    return `${row.ingredient}recept hos ${link.site}, öppnas i ny flik`;
+    const where = this.inApp ? 'öppnas i appens läsare' : 'öppnas i ny flik';
+    return `${row.ingredient}recept hos ${link.site}, ${where}`;
+  }
+
+  /**
+   * Klicket på ett piller. I appen tas länken över av appens egen läsare, så
+   * att pilen i läsaren för en tillbaka hit och nästa sajt är ett tryck bort.
+   * På webben händer ingenting här: där är pillret en vanlig länk och
+   * webbläsaren gör det den ska med den.
+   */
+  open(event: MouseEvent, row: IngredientLinks, link: SiteLink): void {
+    if (!this.inApp) {
+      return;
+    }
+
+    event.preventDefault();
+    void this.browser.open(link.url, `${row.ingredient} hos ${link.site}`);
   }
 
   /**
