@@ -27,7 +27,7 @@ const LINKS: IngredientLinks[] = [
  * om pillret är en länk eller en knapp till appens läsare.
  */
 class FakeBrowser extends BrowserService {
-  readonly opened: { url: string; title: string }[] = [];
+  readonly opened: string[] = [];
 
   constructor(private readonly asApp: boolean) {
     super();
@@ -37,8 +37,8 @@ class FakeBrowser extends BrowserService {
     return this.asApp;
   }
 
-  override open(url: string, title: string): Promise<void> {
-    this.opened.push({ url, title });
+  override open(url: string): Promise<void> {
+    this.opened.push(url);
     return Promise.resolve();
   }
 }
@@ -134,7 +134,7 @@ describe('IngredientLinksComponent', () => {
     // här, för då skulle testet öppna en riktig flik.
     const event = new MouseEvent('click', { cancelable: true });
 
-    fixture.componentInstance.open(event, LINKS[0], LINKS[0].links[2]);
+    fixture.componentInstance.open(event, LINKS[0].links[2]);
 
     expect(event.defaultPrevented).toBeFalse();
     expect(browser.opened).toEqual([]);
@@ -177,15 +177,14 @@ describe('IngredientLinksComponent i appen', () => {
     anchors()[2].dispatchEvent(event);
 
     expect(event.defaultPrevented).toBeTrue();
-    expect(browser.opened).toEqual([{ url: 'https://www.ica.se/recept/lax/', title: 'Lax hos ICA' }]);
+    expect(browser.opened).toEqual(['https://www.ica.se/recept/lax/']);
   });
 
-  it('skriver råvaran och sajten i läsarens list', () => {
-    // Man prövar flera sajter efter varandra, och listen ska svara på vilken
-    // av dem man står i.
+  it('skickar den sajt man tryckte på och ingen annan', () => {
+    // Sex piller på samma rad: det är lätt att koppla fel av misstag.
     anchors()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
-    expect(browser.opened[0].title).toBe('Lax hos Coop');
+    expect(browser.opened).toEqual(['https://www.coop.se/recept/lax/']);
   });
 
   it('säger till skärmläsaren att länken öppnas i läsaren och inte i en flik', () => {

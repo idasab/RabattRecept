@@ -47,7 +47,7 @@ const KLASS: Record<RecipeSite, string> = {
             target="_blank"
             rel="noopener noreferrer"
             [attr.aria-label]="label(row, link)"
-            (click)="open($event, row, link)"
+            (click)="open($event, link)"
           >
             {{ short(link) }}
           </a>
@@ -190,8 +190,8 @@ export class IngredientLinksComponent {
 
   /**
    * Hela meningen för skärmläsare — länken själv är bara sajtens namn. Vart
-   * den leder står med, för det är skillnad på en flik man stänger och en
-   * läsare man backar ur, och den som inte ser pillret får veta det här.
+   * den leder står med, för det är skillnad på en flik man växlar bort från
+   * och en läsare man stänger, och den som inte ser pillret får veta det här.
    */
   label(row: IngredientLinks, link: SiteLink): string {
     const where = this.inApp ? 'öppnas i appens läsare' : 'öppnas i ny flik';
@@ -200,17 +200,17 @@ export class IngredientLinksComponent {
 
   /**
    * Klicket på ett piller. I appen tas länken över av appens egen läsare, så
-   * att pilen i läsaren för en tillbaka hit och nästa sajt är ett tryck bort.
-   * På webben händer ingenting här: där är pillret en vanlig länk och
+   * att krysset i läsaren för en tillbaka hit och nästa sajt är ett tryck
+   * bort. På webben händer ingenting här: där är pillret en vanlig länk och
    * webbläsaren gör det den ska med den.
    */
-  open(event: MouseEvent, row: IngredientLinks, link: SiteLink): void {
+  open(event: MouseEvent, link: SiteLink): void {
     if (!this.inApp) {
       return;
     }
 
     event.preventDefault();
-    void this.browser.open(link.url, `${row.ingredient} hos ${link.site}`);
+    void this.browser.open(link.url);
   }
 
   /**
