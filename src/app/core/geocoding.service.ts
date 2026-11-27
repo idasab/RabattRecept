@@ -14,10 +14,13 @@ interface SearchResponse {
 }
 
 interface ReverseResponse {
-  city?: string;
-  locality?: string;
-  principalSubdivision?: string;
-  countryName?: string;
+  features?: {
+    properties?: {
+      city?: string;
+      county?: string;
+      country?: string;
+    };
+  }[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -54,33 +57,48 @@ export class GeocodingService {
   /**
    * Sätter ett namn på koordinaterna vi fick från GPS:en. Misslyckas det får
    * platsen heta "Din plats" — namnet är trevligt men inte nödvändigt.
+   *
+   * Källan är Photon, som läser OpenStreetMap. Den föregående källan svarade
+   * på kommunnivå: i Huskvarna, Gränna och Bankeryd hette platsen "Jönköping",
+   * eftersom de ligger i Jönköpings kommun. Det är fel svar på frågan appen
+   * ställer — man handlar i sin tätort, inte i sin kommun, och det är tätorten
+   * man känner igen som "här är jag".
+   *
+   * Photon är gratis och utan avtal om tillgänglighet, så fallbacket nedan är
+   * inte en formalitet. Slutar den svara ska appen fortsätta fungera med
+   * "Din plats"; erbjudandena hämtas på koordinaterna och bryr sig inte om
+   * vad platsen heter.
    */
   describe(coordinates: Coordinates): Observable<Place> {
     const fallback: Place = { ...coordinates, name: 'Din plats' };
     const params = new HttpParams({
       fromObject: {
-        latitude: coordinates.latitude,
-        longitude: coordinates.longitude,
-        localityLanguage: 'sv',
+        lat: coordinates.latitude,
+        lon: coordinates.longitude,
+        // Photon kan inte svenska som språkkod, men 'default' ger det lokala
+        // namnet — vilket i Sverige är det svenska. 'sv' ger ett tomt svar.
+        lang: 'default',
       },
     });
 
-    return this.http
-      .get<ReverseResponse>('https://api.bigdatacloud.net/data/reverse-geocode-client', { params })
-      .pipe(
-        map((response) => {
-          const name = response.city || response.locality;
-          if (!name) {
-            return fallback;
-          }
-          return {
-            ...coordinates,
-            name,
-            admin1: response.principalSubdivision,
-            country: response.countryName,
-          };
-        }),
-        catchError(() => of(fallback))
-      );
+    return this.http.get<ReverseResponse>('https://photon.komoot.io/reverse', { params }).pipe(
+      map((response) => {
+        // city är tätorten. properties.name är närmaste adresspunkt, alltså
+        // gatan man står på, och district är stadsdelen — båda för smala för
+        // en rubrik som ska säga vilken ort erbjudandena gäller.
+        const properties = response.features?.[0]?.properties;
+        if (!properties?.city) {
+          return fallback;
+        }
+
+        return {
+          ...coordinates,
+          name: properties.city,
+          admin1: properties.county,
+          country: properties.country,
+        };
+      }),
+      catchError(() => of(fallback))
+    );
   }
 }

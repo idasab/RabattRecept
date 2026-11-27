@@ -27,7 +27,7 @@ men kompilerad och lintad, för den dagen den ska fram igen.
 | Erbjudanden | Tjek (`squid-api.tjek.com/v2`) | Samma källa som ereklamblad.se. Gratis, ingen nyckel, och skickar CORS-huvuden — därför kan telefonen hämta direkt utan mellanserver. |
 | Recept | ICA (`ica.se/recept/<råvara>/`), Coop (`coop.se/recept/<råvara>/`), Recept.se (`recept.se/kategori/<råvara>`), Köket.se (`koket.se/mat/ingredienser/<råvara>`), Tasteline (`tasteline.com/ingrediens/<råvara>/`) och Arla (`arla.se/recept/samling/<råvara>/`) | Bara länkar, inget hämtas och ingenting lagras. Att länka är fritt; en lagrad kopia faller på databasskyddet. Se **Receptsidor per råvara**. |
 | Ortssökning | Open-Meteo Geocoding | Gratis, ingen nyckel. Används bara när positionen inte går att få. |
-| Ortsnamn från koordinater | BigDataCloud | Gratis utan nyckel för klientanrop. Namnet är trevligt men inte nödvändigt — misslyckas det heter platsen "Din plats". |
+| Ortsnamn från koordinater | Photon (`photon.komoot.io`) | Gratis utan nyckel, läser OpenStreetMap och svarar på tätortsnivå. Namnet är trevligt men inte nödvändigt — misslyckas det heter platsen "Din plats". |
 
 Uppgraderingen från 16 till 19 gick i tre steg, en major i taget, med hela
 testsviten som grind mellan stegen. Källkoden behövde nästan ingenting: appen
@@ -882,3 +882,17 @@ Råvaruigenkänningen är en gissning, inte en varukoppling. Appen läser butike
 rubrik och drar slutsatsen att "Kycklinglårfilé" är kyckling, så en vara kan
 hamna på fel rad. Vad sajterna sedan har för recept på den råvaran vet appen
 ingenting om — den länkar bara dit, och urvalet är sajternas eget.
+
+Ortsnamnet från GPS:en kommer från Photon, som läser OpenStreetMap. Det är
+andra källan på den platsen. BigDataCloud svarade på kommunnivå: i Huskvarna,
+Gränna och Bankeryd hette platsen "Jönköping", eftersom alla tre ligger i
+Jönköpings kommun. Det är fel svar på frågan appen ställer — man handlar i sin
+tätort, inte i sin kommun, och det är tätorten man känner igen som "här är
+jag".
+
+Photon är gratis och utan avtal om tillgänglighet. Därför faller
+[`GeocodingService`](src/app/core/geocoding.service.ts) tillbaka på "Din plats"
+i stället för att visa ett fel när den inte svarar: erbjudandena hämtas på
+koordinaterna och bryr sig inte om vad platsen heter. Fritextsökningen på
+ortsnamn är en annan källa, Open-Meteo, och rörs inte av det här — den tar emot
+ett namn och svarar med koordinater, vilket är precis tvärtom.
