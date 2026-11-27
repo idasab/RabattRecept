@@ -835,10 +835,6 @@ Två saker workflowen måste få rätt, och som den sköter:
 repot och körde allt genom Jekyll först; en uppladdad artefakt serveras som
 den är.
 
-`docs/` ligger kvar från den gamla rutinen, då bygget committades i
-källträdet och publicerades med `tools/build-pages.py`. Den katalogen
-serveras inte längre och kan tas bort tillsammans med skriptet.
-
 Appen fungerar bra på Pages i övrigt: den har ingen router och behöver därför
 ingen 404-omskrivning, och Pages serverar över HTTPS, vilket både geolocation
 och service workern kräver.
