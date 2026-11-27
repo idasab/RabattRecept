@@ -55,6 +55,12 @@ en migration till den esbuild-baserade byggaren, men den flyttar utdata till
 npm install
 ```
 
+Paketen hämtas från `registry.npmjs.org`, vilket `.npmrc` i projektet slår
+fast. Utan den ärver npm registret ur maskinens egen konfiguration, och på en
+maskin med ett internt paketregister pekas låsfilens URL:er om till en värd
+som bara svarar på det nätet. Då går installationen igenom just där och ingen
+annanstans — till exempel inte på Macen som bygger iOS-appen.
+
 ```bash
 npm start
 ```
