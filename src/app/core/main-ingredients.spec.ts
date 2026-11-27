@@ -42,6 +42,12 @@ describe('mainIngredientFor', () => {
     expect(mainIngredientFor('Bakpulver')).toBeNull();
     expect(mainIngredientFor('Chiliflakes')).toBeNull();
     expect(mainIngredientFor('SMAKSATT YOGHURT')).toBeNull();
+
+    // Ägg stod i listan en gång. Ett ägg på rea säger inte vad man ska laga:
+    // recepten det gav var rätter där ägget var en ingrediens bland andra,
+    // inte rätter som byggdes kring ägget.
+    expect(mainIngredientFor('Ägg 15-pack')).toBeNull();
+    expect(mainIngredientFor('Frigående ägg')).toBeNull();
   });
 
   it('svarar null på sådant som inte är mat alls', () => {
@@ -60,8 +66,28 @@ describe('mainIngredientFor', () => {
     expect(mainIngredientFor('Färskost')).toBeNull();
   });
 
+  it('låter sig inte luras av ord som bara slutar likadant', () => {
+    // Stammen får sitta i slutet av ett sammansatt ord, och då fastnade
+    // kontaktlinserna i linserna.
+    expect(mainIngredientFor('Kontaktlinser')).toBeNull();
+    expect(mainIngredientFor('Kontaktlinser 30-pack')).toBeNull();
+  });
+
+  it('ser sammansättningen även när den skrivs isär', () => {
+    // "Kaffe Hela bönor" stod i den riktiga rean. Varje ord för sig är
+    // oskyldigt — bara rubriken som helhet avslöjar att det är kaffe.
+    expect(mainIngredientFor('Kaffe Hela bönor')).toBeNull();
+    expect(mainIngredientFor('Kaffebönor')).toBeNull();
+
+    // Men bönor utan kaffe är fortfarande bönor.
+    expect(mainIngredientFor('VITA BÖNOR')).toBe('Bönor');
+  });
+
   it('hittar ändå råvaran när undantagsordet står bredvid', () => {
+    // Skillnaden mot notWith: except stryker ordet, inte hela rubriken, så
+    // köttfärsen blir kvar bredvid "färsk".
     expect(mainIngredientFor('Färsk kyckling')).toBe('Kyckling');
+    expect(mainIngredientFor('Färsk köttfärs')).toBe('Köttfärs');
   });
 
   it('väljer efter listans ordning när rubriken nämner flera råvaror', () => {

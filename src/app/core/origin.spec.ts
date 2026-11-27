@@ -46,14 +46,15 @@ describe('isMeatOffer', () => {
     expect(isMeatOffer(offer('Bacon/Stekfläsk'))).toBeTrue();
   });
 
-  it('räknar inte fisk, ägg eller vegetariskt som kött', () => {
+  it('räknar inte fisk eller vegetariskt som kött', () => {
     expect(isMeatOffer(offer('Laxloin'))).toBeFalse();
     expect(isMeatOffer(offer('STORA RÄKOR I LAKE'))).toBeFalse();
-    expect(isMeatOffer(offer('Ägg 15-pack'))).toBeFalse();
     expect(isMeatOffer(offer('Halloumi'))).toBeFalse();
   });
 
   it('räknar inte varor som inte är någon huvudråvara alls', () => {
+    // Ägg stod i listan en gång men är struket, och faller nu ut här.
+    expect(isMeatOffer(offer('Ägg 15-pack'))).toBeFalse();
     expect(isMeatOffer(offer('Svenskt smör'))).toBeFalse();
     expect(isMeatOffer(offer('Toalettpapper 12-pack'))).toBeFalse();
   });

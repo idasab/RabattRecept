@@ -9,8 +9,21 @@ interface MainIngredient {
    * Ordbörjan som gör att ordet inte räknas, trots att en stam matchar.
    * Kaffebönor är inte bönor, korvbröd är inte korv, och "färsk" börjar på
    * "färs" utan att ha med köttfärs att göra.
+   *
+   * Undantaget gäller ordet, inte rubriken: "Färsk köttfärs" är fortfarande
+   * köttfärs, för det är bara ordet "färsk" som stryks.
    */
   except?: string[];
+  /**
+   * Ord som var som helst i rubriken gör att posten inte gäller alls.
+   *
+   * Behövs när sammansättningen skrivs isär. "Kaffebönor" fångas av except,
+   * men "Kaffe Hela bönor" har kaffet i ett eget ord och bönorna i ett annat,
+   * och då är varje ord för sig oskyldigt — det är rubriken som helhet som
+   * avslöjar att det är kaffe. Eftersom det slår ut hela posten får det bara
+   * användas när ordet aldrig kan stå bredvid råvaran på riktigt.
+   */
+  notWith?: string[];
   /**
    * Kött, chark och fågel. Det är för de här varorna ursprunget brukar stå
    * utskrivet, och det är dem svenskfiltret gäller. Fisk, ägg och det
@@ -79,15 +92,21 @@ const MAIN_INGREDIENTS: MainIngredient[] = [
   { name: 'Falukorv', stems: ['falukorv'], meat: true },
   { name: 'Korv', stems: ['korv'], except: ['korvbröd'], meat: true },
 
-  { name: 'Ägg', stems: ['ägg'] },
-
   // Vegetariska huvudråvaror
   { name: 'Tofu', stems: ['tofu'] },
   { name: 'Quorn', stems: ['quorn'] },
   { name: 'Halloumi', stems: ['halloumi'] },
-  { name: 'Linser', stems: ['linser'] },
+  { name: 'Linser', stems: ['linser'], except: ['kontaktlins'] },
   { name: 'Kikärtor', stems: ['kikärtor', 'kikärter'] },
-  { name: 'Bönor', stems: ['bönor'], except: ['kaffebön', 'kakaobön', 'vaniljbön'] },
+  // "Kaffe Hela bönor" står i rean just nu, och kaffet är ett eget ord där.
+  // Bara kaffet är sett isär; dyker kakao eller vanilj upp på samma sätt är
+  // det ett ord till i notWith.
+  {
+    name: 'Bönor',
+    stems: ['bönor'],
+    except: ['kaffebön', 'kakaobön', 'vaniljbön'],
+    notWith: ['kaffe'],
+  },
 ];
 
 /** Stammarna avdiakritiserade en gång, så att jämförelsen slipper göra om det. */
@@ -95,6 +114,7 @@ const PREPARED = MAIN_INGREDIENTS.map((entry) => ({
   name: entry.name,
   stems: entry.stems.map(normalizeText),
   except: (entry.except ?? []).map(normalizeText),
+  notWith: (entry.notWith ?? []).map(normalizeText),
 }));
 
 const MEAT = new Set(MAIN_INGREDIENTS.filter((entry) => entry.meat).map((entry) => entry.name));
@@ -127,6 +147,11 @@ export function mainIngredientFor(heading: string): string | null {
   }
 
   for (const entry of PREPARED) {
+    // Rubriken kan vara diskvalificerad i sin helhet innan orden alls vägs.
+    if (entry.notWith.some((blocked) => words.some((word) => word.startsWith(blocked)))) {
+      continue;
+    }
+
     const usable = words.filter(
       (word) => !entry.except.some((excluded) => word.startsWith(excluded))
     );
