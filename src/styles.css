@@ -84,17 +84,57 @@ body {
   height: 100%;
 }
 
+/*
+ * Plats åt rullningslisten även när sidan inte rullar. Utan den ändras
+ * fönstrets användbara bredd i samma stund som en kedja fälls ut på
+ * rabattsidan, och då hoppar både den centrerade spalten och glöden i sidled
+ * varje gång man öppnar eller stänger en kedja.
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   /* Glöden ligger stilla i toppen och färgar inte hela ytan — samma tanke som
-     i resten av appen: färgen ska pigga upp, inte skrika. */
+     i resten av appen: färgen ska pigga upp, inte skrika.
+
+     Avtoningen följer en kosinuskurva i stället för att gå rakt ner till noll.
+     En rak toning slutar tvärt: lutningen är som störst ända fram till sista
+     stoppet och blir noll i nästa bildpunkt, och ögat läser den brytningen som
+     en kant tvärs över sidan. På rabattsidan gick den kanten rakt genom "Bara
+     huvudråvaror" i ett fönster på omkring 1000 × 770. Kurvan planar i stället
+     ut, så att glöden tar slut utan att det går att se var.
+
+     Stoppen är kurvan avläst var åttondel: 0,28 respektive 0,22 gånger
+     (1 + cos(πt)) / 2. Ytterkanten är samma som förut — 60 % av 120 % × 70 %
+     är 72 % × 42 %, och 62 % av 90 % × 55 % är 56 % × 34 % — så glöden når
+     lika långt som den gjorde. */
   background-image: radial-gradient(
-      120% 70% at 12% -8%,
+      72% 42% at 12% -8%,
       rgba(232, 160, 32, 0.28) 0%,
-      rgba(232, 160, 32, 0) 60%
+      rgba(232, 160, 32, 0.269) 12.5%,
+      rgba(232, 160, 32, 0.239) 25%,
+      rgba(232, 160, 32, 0.193) 37.5%,
+      rgba(232, 160, 32, 0.14) 50%,
+      rgba(232, 160, 32, 0.087) 62.5%,
+      rgba(232, 160, 32, 0.041) 75%,
+      rgba(232, 160, 32, 0.011) 87.5%,
+      rgba(232, 160, 32, 0) 100%
     ),
-    radial-gradient(90% 55% at 92% -4%, rgba(198, 74, 42, 0.22) 0%, rgba(198, 74, 42, 0) 62%);
+    radial-gradient(
+      56% 34% at 92% -4%,
+      rgba(198, 74, 42, 0.22) 0%,
+      rgba(198, 74, 42, 0.212) 12.5%,
+      rgba(198, 74, 42, 0.188) 25%,
+      rgba(198, 74, 42, 0.152) 37.5%,
+      rgba(198, 74, 42, 0.11) 50%,
+      rgba(198, 74, 42, 0.068) 62.5%,
+      rgba(198, 74, 42, 0.032) 75%,
+      rgba(198, 74, 42, 0.008) 87.5%,
+      rgba(198, 74, 42, 0) 100%
+    );
   background-attachment: fixed;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica,
