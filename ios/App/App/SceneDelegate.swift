@@ -8,7 +8,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        // ViewController och inte CAPBridgeViewController: det är den som
+        // anmäler läsaren, och den här raden avgör saken helt och hållet.
+        // Scenen får en vy ur Main.storyboard innan metoden körs — det står
+        // UISceneStoryboardFile i Info.plist — men fönstret byts ut mot ett
+        // eget på raden ovanför, så storyboardens vy används aldrig till
+        // något. Står det CAPBridgeViewController här finns ingen läsare i
+        // appen, hur rätt storyboarden än pekar.
+        window?.rootViewController = ViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)

@@ -44,10 +44,10 @@ export class BrowserService {
    * Sant när länkar öppnas i appens läsare i stället för i en ny flik.
    *
    * Både plattformen och läsaren måste svara ja. Läsaren ligger i app-målet
-   * och anmäls för hand i ViewController.swift — Capacitor hittar den inte
-   * själv — och blir den inte anmäld finns den inte. Då ska pillret förbli
-   * en vanlig länk i stället för att tas över av en knapp som inte gör
-   * något: ett tryck som inte leder någonstans är värre än en flik.
+   * och anmäls för hand när rotvyn byggs i SceneDelegate.swift — Capacitor
+   * hittar den inte själv — och blir den inte anmäld finns den inte. Då ska
+   * pillret förbli en vanlig länk i stället för att tas över av en knapp som
+   * inte gör något: ett tryck som inte leder någonstans är värre än en flik.
    */
   inApp(): boolean {
     return this.native() && this.available();
@@ -56,6 +56,15 @@ export class BrowserService {
   /** Öppnar länken där den hör hemma. */
   async open(url: string): Promise<void> {
     if (!this.inApp()) {
+      if (this.native()) {
+        // I appen men utan läsare. Utan den här raden syns ingenting alls av
+        // det: länken hamnar i Safari precis som på webben, och den som letar
+        // efter felet letar i webbkoden i stället för i SceneDelegate.swift.
+        console.warn(
+          `Läsaren (${READER}) är inte anmäld på native-sidan, se SceneDelegate.swift. Länken går till Safari i stället.`
+        );
+      }
+
       this.openOutside(url);
       return;
     }

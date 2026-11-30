@@ -56,10 +56,12 @@ class TestBrowser extends BrowserService {
 describe('BrowserService', () => {
   let reader: FakeReader;
   let opened: jasmine.Spy;
+  let warned: jasmine.Spy;
 
   beforeEach(() => {
     reader = new FakeReader();
     opened = spyOn(window, 'open').and.returnValue(null);
+    warned = spyOn(console, 'warn');
   });
 
   describe('på webben', () => {
@@ -80,12 +82,20 @@ describe('BrowserService', () => {
       expect(opened).toHaveBeenCalledWith(URL, '_blank', 'noopener');
       expect(reader.opened).toEqual([]);
     });
+
+    it('varnar inte för en läsare som ändå inte hör hemma här', async () => {
+      // Webben ska inte sakna något den aldrig kunde ha haft.
+      await browser.open(URL);
+
+      expect(warned).not.toHaveBeenCalled();
+    });
   });
 
   describe('i appen, men utan anmäld läsare', () => {
-    // Läsaren ligger i app-målet och anmäls för hand i ViewController.swift.
-    // Uteblir den anmälan finns inget plugin att anropa, och då ska pillret
-    // förbli en vanlig länk i stället för en knapp som inte gör något.
+    // Läsaren ligger i app-målet och anmäls för hand när rotvyn byggs i
+    // SceneDelegate.swift. Uteblir den anmälan finns inget plugin att anropa,
+    // och då ska pillret förbli en vanlig länk i stället för en knapp som
+    // inte gör något.
     let browser: TestBrowser;
 
     beforeEach(() => {
@@ -101,6 +111,15 @@ describe('BrowserService', () => {
 
       expect(reader.opened).toEqual([]);
       expect(opened).toHaveBeenCalledWith(URL, '_blank', 'noopener');
+    });
+
+    it('säger i konsolen att anmälan saknas, och var den görs', async () => {
+      // En app som tyst beter sig som webben är det svåraste som finns att
+      // felsöka: allt fungerar, bara inte det man byggde.
+      await browser.open(URL);
+
+      expect(warned).toHaveBeenCalled();
+      expect(warned.calls.mostRecent().args[0]).toContain('SceneDelegate.swift');
     });
   });
 

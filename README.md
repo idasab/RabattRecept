@@ -619,9 +619,22 @@ bridge?.registerPluginInstance(ReaderPlugin())
 
 `registerPluginInstance` och inte `registerPluginType`: den senare backar ur
 direkt när `autoRegisterPlugins` är på, vilket den är som förval.
-Main.storyboard pekar på `ViewController` i stället för på
-`CAPBridgeViewController` — byts det tillbaka försvinner läsaren utan att
-något annat går sönder.
+
+Klassen måste också komma till användning, och det är lättare sagt än gjort:
+rotvyn byggs i kod av `SceneDelegate`, inte ur storyboarden. Scenen får visserligen
+en vy ur Main.storyboard — `UISceneStoryboardFile` står i Info.plist — men
+`scene(_:willConnectTo:options:)` byter ut hela fönstret mot ett eget, så den
+vyn kastas innan den hunnit visas. Raden som avgör vilken klass appen kör är
+alltså den här, i SceneDelegate.swift:
+
+```swift
+window?.rootViewController = ViewController()
+```
+
+Main.storyboard pekar på samma klass, men bara för att de två inte ska säga
+emot varandra. Pekar en av dem tillbaka på `CAPBridgeViewController`
+försvinner läsaren utan att något annat går sönder — och pekar storyboarden
+rätt medan scenen pekar fel ser det ut som om rättningen redan är gjord.
 
 Att missa anmälan ser inte ut som ett fel, och det är det som gör den värd ett
 eget stycke: `Reader.open()` avvisas med att plugin:et saknas, och ett tryck på
@@ -629,6 +642,11 @@ ett piller gör ingenting alls. Appen tar därför reda på saken i förväg med
 `Capacitor.isPluginAvailable('Reader')` och låter pillret förbli en vanlig länk
 när svaret är nej. Hellre en flik i Safari än en knapp som inte leder
 någonstans.
+
+Men en app som tyst beter sig som webben är nästan lika svår att komma
+underfund med, så `BrowserService` skriver en varning i konsolen när den är i
+appen utan att hitta läsaren. Den nämner SceneDelegate.swift vid namn,
+eftersom det är den filen man ska öppna.
 
 Tre saker som plugin:et gjorde åt oss och som därför står här nu:
 
@@ -794,7 +812,7 @@ Två saker att väga in, utöver koden:
 
 ## Tester
 
-260 test i tjugo filer:
+262 test i tjugo filer:
 
 - **[grocery-brands.spec.ts](src/app/core/grocery-brands.spec.ts)** täcker
   sållningen: att ICA:s och Coops alla butiksformat hittar rätt varumärke, att

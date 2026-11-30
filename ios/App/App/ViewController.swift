@@ -8,17 +8,19 @@ import Capacitor
  `cap sync` skriver ur de npm-paket som är plugin. Läsaren är varken det ena
  eller det andra, den ligger i app-målet, så den måste anmälas för hand.
 
- Utan raden nedan avvisas `Reader.open()` med att plugin:et saknas, och ett
- tryck på ett råvarupiller gör ingenting alls.
+ Utan raden nedan avvisas `Reader.open()` med att plugin:et saknas, och
+ råvarupillren blir vanliga länkar ut till Safari.
 
  `registerPluginInstance` och inte `registerPluginType`: den senare backar ur
  direkt när `autoRegisterPlugins` är på, vilket den är som förval. Bron finns
  redan när `capacitorDidLoad` körs — den skapas raden innan — men webbvyn är
  ännu inte inlagd i vyhierarkin, så här hör ingenting annat hemma.
 
- Storyboarden pekar på den här klassen i stället för på CAPBridgeViewController.
- Byts den tillbaka försvinner läsaren utan att något annat går sönder, vilket
- gör felet svårt att hitta — därför står det här.
+ Klassen kommer till användning i SceneDelegate.swift, som bygger rotvyn i kod.
+ Main.storyboard pekar också hit, men bara för att de två inte ska säga emot
+ varandra: storyboardens vy skapas och kastas, scenen bygger sin egen. Den som
+ rättar här måste alltså rätta där — en storyboard som pekar rätt och en scen
+ som pekar fel ger ingen läsare alls, och ingenting som ser ut som ett fel.
  */
 class ViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
