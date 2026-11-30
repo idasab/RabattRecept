@@ -18,6 +18,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A5B10C022F00000100000002 /* ReaderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B10C012F00000100000001 /* ReaderPlugin.swift */; };
 		A5B10C042F00000100000004 /* ReaderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B10C032F00000100000003 /* ReaderViewController.swift */; };
+		A5B10C062F00000100000006 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B10C052F00000100000005 /* ViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A5B10C012F00000100000001 /* ReaderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPlugin.swift; sourceTree = "<group>"; };
 		A5B10C032F00000100000003 /* ReaderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderViewController.swift; sourceTree = "<group>"; };
+		A5B10C052F00000100000005 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -73,6 +75,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A5B10C012F00000100000001 /* ReaderPlugin.swift */,
 				A5B10C032F00000100000003 /* ReaderViewController.swift */,
+				A5B10C052F00000100000005 /* ViewController.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -168,6 +171,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A5B10C022F00000100000002 /* ReaderPlugin.swift in Sources */,
 				A5B10C042F00000100000004 /* ReaderViewController.swift in Sources */,
+				A5B10C062F00000100000006 /* ViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

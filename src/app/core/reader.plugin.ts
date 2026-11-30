@@ -35,4 +35,11 @@ export interface ReaderPlugin {
   close(): Promise<void>;
 }
 
-export const Reader = registerPlugin<ReaderPlugin>('Reader');
+/**
+ * Namnet bron registreras under. Det står på tre ställen och måste vara
+ * samma på alla tre: här, i `jsName` i ReaderPlugin.swift, och i frågan om
+ * plugin:et finns.
+ */
+export const READER = 'Reader';
+
+export const Reader = registerPlugin<ReaderPlugin>(READER);

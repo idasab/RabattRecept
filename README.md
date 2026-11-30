@@ -596,13 +596,39 @@ alls, och avvisar anropet om man ber om extraknappen samtidigt som
 bakåtknappen är framme: *buttonNearDone is not compatible with toolbarType:
 navigation*. Alla tre delarna av listen stupade alltså på samma plugin.
 
-Två filer under [ios/App/App](ios/App/App), båda inlagda i Xcode-projektet:
+Tre filer under [ios/App/App](ios/App/App), alla inlagda i Xcode-projektet:
 
 - **ReaderPlugin.swift** är bron. Den tar emot `open` från appen med adress,
-  färger och knappnamn, och visar vyn. Capacitor hittar den av sig själv
-  eftersom klassen är en `CAPPlugin` som också är `CAPBridgedPlugin` — går
-  läsaren inte att nå från JavaScript är det där man tittar först.
+  färger och knappnamn, och visar vyn.
 - **ReaderViewController.swift** är vyn: webbvyn, listen och de tre knapparna.
+- **ViewController.swift** anmäler bron. Den finns bara för den raden.
+
+### Anmälan är inte valfri
+
+**Capacitor letar inte efter plugin i app-målet.** Den registrerar de inbyggda,
+och sedan precis de som står i `packageClassList` i capacitor.config.json — en
+lista som `cap sync` skriver ur de npm-paket som är plugin. Läsaren är varken
+det ena eller det andra, så den hittas aldrig av sig själv.
+
+Därför ärver `ViewController` av `CAPBridgeViewController` och gör ett enda
+anrop i `capacitorDidLoad`:
+
+```swift
+bridge?.registerPluginInstance(ReaderPlugin())
+```
+
+`registerPluginInstance` och inte `registerPluginType`: den senare backar ur
+direkt när `autoRegisterPlugins` är på, vilket den är som förval.
+Main.storyboard pekar på `ViewController` i stället för på
+`CAPBridgeViewController` — byts det tillbaka försvinner läsaren utan att
+något annat går sönder.
+
+Att missa anmälan ser inte ut som ett fel, och det är det som gör den värd ett
+eget stycke: `Reader.open()` avvisas med att plugin:et saknas, och ett tryck på
+ett piller gör ingenting alls. Appen tar därför reda på saken i förväg med
+`Capacitor.isPluginAvailable('Reader')` och låter pillret förbli en vanlig länk
+när svaret är nej. Hellre en flik i Safari än en knapp som inte leder
+någonstans.
 
 Tre saker som plugin:et gjorde åt oss och som därför står här nu:
 
@@ -768,7 +794,7 @@ Två saker att väga in, utöver koden:
 
 ## Tester
 
-257 test i tjugo filer:
+260 test i tjugo filer:
 
 - **[grocery-brands.spec.ts](src/app/core/grocery-brands.spec.ts)** täcker
   sållningen: att ICA:s och Coops alla butiksformat hittar rätt varumärke, att
@@ -815,8 +841,11 @@ Två saker att väga in, utöver koden:
 - **[browser.service.spec.ts](src/app/core/browser.service.spec.ts)** täcker
   var länken hamnar: att den blir en ny flik på webben och läsaren i appen,
   att läsaren får appens egna färger med sig, och att alla tre knapparna får
-  ett namn för skärmläsaren. Vad knapparna sedan *gör* är Swift och ligger
-  utanför testsviten — se **Vad som inte går att prova härifrån**.
+  ett namn för skärmläsaren. Dessutom de två sätt läsaren kan svika på: att en
+  oanmäld läsare lämnar pillret som en vanlig länk, och att ett fel ur en
+  anmäld läsare loggas och faller tillbaka på en flik i stället för att slukas.
+  Vad knapparna sedan *gör* är Swift och ligger utanför testsviten — se
+  **Vad som inte går att prova härifrån**.
 - **[food-exclusions.spec.ts](src/app/core/food-exclusions.spec.ts)** täcker
   uteslutningarna: att ordet fångas i början och slutet av ett sammansatt
   varunamn, att det matchar via råvaran när rubriken stavar annorlunda, att en

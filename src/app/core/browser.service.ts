@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Reader, ReaderPlugin } from './reader.plugin';
+import { READER, Reader, ReaderPlugin } from './reader.plugin';
 
 /**
  * Listens färger, samma gräddvita och mörkbruna som appens egna. Tonerna står
@@ -40,30 +40,55 @@ const LABELS = {
  */
 @Injectable({ providedIn: 'root' })
 export class BrowserService {
-  /** Sant när länkar öppnas i appens läsare i stället för i en ny flik. */
+  /**
+   * Sant när länkar öppnas i appens läsare i stället för i en ny flik.
+   *
+   * Både plattformen och läsaren måste svara ja. Läsaren ligger i app-målet
+   * och anmäls för hand i ViewController.swift — Capacitor hittar den inte
+   * själv — och blir den inte anmäld finns den inte. Då ska pillret förbli
+   * en vanlig länk i stället för att tas över av en knapp som inte gör
+   * något: ett tryck som inte leder någonstans är värre än en flik.
+   */
   inApp(): boolean {
-    return this.native();
+    return this.native() && this.available();
   }
 
   /** Öppnar länken där den hör hemma. */
   async open(url: string): Promise<void> {
     if (!this.inApp()) {
-      // noopener krävs för att målsidan inte ska nå window.opener.
-      window.open(url, '_blank', 'noopener');
+      this.openOutside(url);
       return;
     }
 
-    await this.reader().open({
-      url,
-      background: TOOLBAR_COLOR,
-      tint: TOOLBAR_TEXT_COLOR,
-      labels: LABELS,
-    });
+    try {
+      await this.reader().open({
+        url,
+        background: TOOLBAR_COLOR,
+        tint: TOOLBAR_TEXT_COLOR,
+        labels: LABELS,
+      });
+    } catch (error) {
+      // Läsaren finns men svarade med ett fel. Felet ska synas i konsolen,
+      // och sidan försöker vi ändå få fram: fliken kan vara spärrad så här
+      // långt efter fingret, men ett försök är bättre än ingenting.
+      console.error('Läsaren kunde inte öppnas.', error);
+      this.openOutside(url);
+    }
+  }
+
+  /** Ut ur appen. noopener krävs för att målsidan inte ska nå window.opener. */
+  private openOutside(url: string): void {
+    window.open(url, '_blank', 'noopener');
   }
 
   /** Brytbar för test: Karma kör i en webbläsare och aldrig som app. */
   protected native(): boolean {
     return Capacitor.isNativePlatform();
+  }
+
+  /** Brytbar för test: säger om läsaren blivit anmäld på native-sidan. */
+  protected available(): boolean {
+    return Capacitor.isPluginAvailable(READER);
   }
 
   /** Brytbar för test: läsaren finns bara i appen. */

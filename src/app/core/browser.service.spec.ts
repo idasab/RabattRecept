@@ -19,17 +19,33 @@ class FakeReader implements ReaderPlugin {
   }
 }
 
+/** En läsare som finns men vägrar öppna sig. */
+class BrokenReader implements ReaderPlugin {
+  open(): Promise<void> {
+    return Promise.reject(new Error('Läsaren gick sönder.'));
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
 /** Tjänsten med plattformen och läsaren utbytta. */
 class TestBrowser extends BrowserService {
   constructor(
     private readonly asApp: boolean,
-    private readonly fake: ReaderPlugin
+    private readonly fake: ReaderPlugin,
+    private readonly anmald = true
   ) {
     super();
   }
 
   protected override native(): boolean {
     return this.asApp;
+  }
+
+  protected override available(): boolean {
+    return this.anmald;
   }
 
   protected override reader(): ReaderPlugin {
@@ -66,6 +82,28 @@ describe('BrowserService', () => {
     });
   });
 
+  describe('i appen, men utan anmäld läsare', () => {
+    // Läsaren ligger i app-målet och anmäls för hand i ViewController.swift.
+    // Uteblir den anmälan finns inget plugin att anropa, och då ska pillret
+    // förbli en vanlig länk i stället för en knapp som inte gör något.
+    let browser: TestBrowser;
+
+    beforeEach(() => {
+      browser = new TestBrowser(true, reader, false);
+    });
+
+    it('säger att länkarna inte tas över', () => {
+      expect(browser.inApp()).toBeFalse();
+    });
+
+    it('lämnar länken till systemet i stället för till läsaren', async () => {
+      await browser.open(URL);
+
+      expect(reader.opened).toEqual([]);
+      expect(opened).toHaveBeenCalledWith(URL, '_blank', 'noopener');
+    });
+  });
+
   describe('i appen', () => {
     let browser: TestBrowser;
 
@@ -92,6 +130,18 @@ describe('BrowserService', () => {
 
       expect(reader.opened[0].background).toBe('#fff6ec');
       expect(reader.opened[0].tint).toBe('#3b2418');
+    });
+
+    it('faller tillbaka på en flik när läsaren svarar med ett fel', async () => {
+      // Ett tryck som inte leder någonstans är värre än en flik, och felet
+      // ska synas i konsolen i stället för att slukas.
+      const trasig = new TestBrowser(true, new BrokenReader());
+      const logged = spyOn(console, 'error');
+
+      await trasig.open(URL);
+
+      expect(logged).toHaveBeenCalled();
+      expect(opened).toHaveBeenCalledWith(URL, '_blank', 'noopener');
     });
 
     it('namnger alla tre knapparna för skärmläsaren', async () => {
