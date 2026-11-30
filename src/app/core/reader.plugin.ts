@@ -1,13 +1,15 @@
 import { registerPlugin } from '@capacitor/core';
 
 /**
- * Orden på läsarens tre knappar, för skärmläsaren. De skickas med anropet i
+ * Orden på läsarens fyra knappar, för skärmläsaren. De skickas med anropet i
  * stället för att stå i Swift-koden, så att appens texter håller ihop på ett
  * ställe även när vyn de hamnar i ritas av iOS.
  */
 export interface ReaderLabels {
-  /** Bakåtknappen i mitten. */
+  /** Bakåtpilen, vänster om mittlinjen. */
   back: string;
+  /** Framåtpilen, höger om mittlinjen. */
+  forward: string;
   /** Krysset till höger. */
   close: string;
   /** Jordgloben till vänster. */

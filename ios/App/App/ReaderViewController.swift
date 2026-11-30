@@ -4,15 +4,19 @@ import WebKit
 /**
  Läsaren: en webbvy med en egen list ovanför.
 
- Listen har tre knappar och ingen titel, för mitten är upptagen:
+ Listen har fyra knappar och ingen titel, för mitten är upptagen:
 
-     jordglob            ‹            ✕
+     jordglob          ‹   ›          ✕
 
- **Bakåtknappen i mitten backar inuti sajten** — ett steg i webbvyns egen
- historik, samma sak som svepet från vänsterkanten. Den är nedtonad så länge
- det inte finns något att backa till. Att den inte sitter till vänster är
- avsiktligt: där hade den sett ut som iOS egen bakåtknapp, och den tar en ur
- vyn i stället för en sida tillbaka.
+ **Pilarna i mitten rör sig inuti sajten** — ett steg i webbvyns egen historik,
+ samma sak som svepen från vänster- och högerkanten. Var och en är nedtonad så
+ länge det inte finns någon sida åt det hållet, vilket gör framåtpilen nedtonad
+ tills man backat minst en gång. Att de inte sitter till vänster är avsiktligt:
+ där hade bakåtpilen sett ut som iOS egen bakåtknapp, och den tar en ur vyn i
+ stället för en sida tillbaka.
+
+ De två delar mitten mellan sig, en på var sida om listens mittlinje. Paret
+ sitter då centrerat utan att någondera knappen tappar sin egen träffyta.
 
  **Krysset till höger stänger läsaren** och lämnar en i råvarulistan igen, med
  de andra sajterna kvar att pröva.
@@ -36,17 +40,20 @@ final class ReaderViewController: UIViewController {
     private let progress = UIProgressView(progressViewStyle: .bar)
     private let globeButton = UIButton(type: .system)
     private let backButton = UIButton(type: .system)
+    private let forwardButton = UIButton(type: .system)
     private let closeButton = UIButton(type: .system)
 
     private var webView: WKWebView!
     private var loading: NSKeyValueObservation?
-    private var history: NSKeyValueObservation?
+    private var backward: NSKeyValueObservation?
+    private var forward: NSKeyValueObservation?
 
     init(
         url: URL,
         background: UIColor,
         tint: UIColor,
         backLabel: String,
+        forwardLabel: String,
         closeLabel: String,
         externalLabel: String
     ) {
@@ -58,6 +65,7 @@ final class ReaderViewController: UIViewController {
         // Knapparna är ikoner utan text, så skärmläsaren har bara det här att
         // gå på. Orden kommer från appen, där resten av texterna står.
         backButton.accessibilityLabel = backLabel
+        forwardButton.accessibilityLabel = forwardLabel
         closeButton.accessibilityLabel = closeLabel
         globeButton.accessibilityLabel = externalLabel
     }
@@ -106,6 +114,7 @@ final class ReaderViewController: UIViewController {
         let buttons: [(UIButton, String, Selector)] = [
             (globeButton, "globe", #selector(handOver)),
             (backButton, "chevron.left", #selector(goBack)),
+            (forwardButton, "chevron.right", #selector(goForward)),
             (closeButton, "xmark", #selector(closeReader))
         ]
 
@@ -131,7 +140,11 @@ final class ReaderViewController: UIViewController {
             bar.heightAnchor.constraint(equalToConstant: 52),
 
             globeButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10),
-            backButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
+            // Paret står grensle över mittlinjen, en knapp på var sida, i stället
+            // för att den ena centreras och den andra hängs på. Då sitter mitten
+            // mitt, och båda behåller sina 44 punkter.
+            backButton.trailingAnchor.constraint(equalTo: bar.centerXAnchor),
+            forwardButton.leadingAnchor.constraint(equalTo: bar.centerXAnchor),
             closeButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
 
             line.topAnchor.constraint(equalTo: bar.bottomAnchor),
@@ -144,7 +157,8 @@ final class ReaderViewController: UIViewController {
             progress.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
 
-        enableBack(false)
+        enable(backButton, false)
+        enable(forwardButton, false)
     }
 
     private func buildWebView() {
@@ -171,8 +185,14 @@ final class ReaderViewController: UIViewController {
             self?.showProgress(Float(webView.estimatedProgress), loading: webView.isLoading)
         }
 
-        history = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
-            self?.enableBack(webView.canGoBack)
+        backward = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
+            guard let self = self else { return }
+            self.enable(self.backButton, webView.canGoBack)
+        }
+
+        forward = webView.observe(\.canGoForward, options: [.new]) { [weak self] webView, _ in
+            guard let self = self else { return }
+            self.enable(self.forwardButton, webView.canGoForward)
         }
     }
 
@@ -183,15 +203,21 @@ final class ReaderViewController: UIViewController {
         }
     }
 
-    /// Nedtonad när det inte finns någon sida att backa till.
-    private func enableBack(_ possible: Bool) {
-        backButton.isEnabled = possible
-        backButton.alpha = possible ? 1 : 0.3
+    /// Nedtonad när det inte finns någon sida åt det hållet.
+    private func enable(_ button: UIButton, _ possible: Bool) {
+        button.isEnabled = possible
+        button.alpha = possible ? 1 : 0.3
     }
 
     @objc private func goBack() {
         if webView.canGoBack {
             webView.goBack()
+        }
+    }
+
+    @objc private func goForward() {
+        if webView.canGoForward {
+            webView.goForward()
         }
     }
 

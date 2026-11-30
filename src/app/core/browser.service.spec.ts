@@ -163,14 +163,23 @@ describe('BrowserService', () => {
       expect(opened).toHaveBeenCalledWith(URL, '_blank', 'noopener');
     });
 
-    it('namnger alla tre knapparna för skärmläsaren', async () => {
+    it('namnger alla fyra knapparna för skärmläsaren', async () => {
       // Knapparna är ikoner utan text. Utan de här orden är listen tyst.
       await browser.open(URL);
       const labels = reader.opened[0].labels;
 
       expect(labels.back).toBeTruthy();
+      expect(labels.forward).toBeTruthy();
       expect(labels.close).toBeTruthy();
       expect(labels.external).toBeTruthy();
+    });
+
+    it('skiljer bakåt från framåt i orden', async () => {
+      // Två pilar bredvid varandra som heter samma sak är värre än en pil.
+      await browser.open(URL);
+      const labels = reader.opened[0].labels;
+
+      expect(labels.forward).not.toBe(labels.back);
     });
   });
 });

@@ -14,6 +14,7 @@ const TOOLBAR_TEXT_COLOR = '#3b2418';
 /** Knapparnas namn för skärmläsaren. Ikonerna säger ingenting själva. */
 const LABELS = {
   back: 'Tillbaka en sida',
+  forward: 'Framåt en sida',
   close: 'Stäng läsaren',
   external: 'Öppna sidan i Safari',
 };

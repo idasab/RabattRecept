@@ -568,18 +568,23 @@ Safari. Det normala är att pröva två eller tre sajter innan man hittar ett
 recept man vill laga, och varje länk som lämnar appen kostar den resan ut och
 tillbaka igen.
 
-Listen har tre knappar och ingen titel, för mitten är upptagen:
+Listen har fyra knappar och ingen titel, för mitten är upptagen:
 
 | Var | Knapp | Vad den gör |
 | --- | --- | --- |
 | Vänster | Jordglob | Flyttar över sidan till Safari och stänger läsaren. |
-| Mitten | Chevron | Backar ett steg inuti sajten. Nedtonad när det inte finns något att backa till. |
+| Mitten, vänster om mittlinjen | Chevron vänster | Backar ett steg inuti sajten. Nedtonad när det inte finns något att backa till. |
+| Mitten, höger om mittlinjen | Chevron höger | Går fram ett steg igen. Nedtonad tills man backat minst en gång. |
 | Höger | Kryss | Stänger läsaren och lämnar en i råvarulistan, med de andra sajterna kvar att pröva. |
 
-**Bakåtknappen sitter i mitten och inte till vänster.** Till vänster hade den
+**Pilarna sitter i mitten och inte till vänster.** Till vänster hade bakåtpilen
 sett ut som iOS egen bakåtknapp, och de två gör olika saker: den här backar en
 sida inuti receptsajten, medan en bakåtknapp på den platsen tar en ur vyn.
-Samma rörelse finns också som svep från vänsterkanten.
+Samma två rörelser finns också som svep från vänster- och högerkanten.
+
+De två står grensle över listens mittlinje, en på var sida, i stället för att
+den ena centreras och den andra hängs på. Då sitter mitten mitt, och båda
+behåller sina 44 punkter att träffa.
 
 **Jordgloben tar med sig sidan man läser**, inte den man gick in på — har man
 klickat sig vidare från råvarusidan till ett recept är det receptet som ska
@@ -600,7 +605,7 @@ Tre filer under [ios/App/App](ios/App/App), alla inlagda i Xcode-projektet:
 
 - **ReaderPlugin.swift** är bron. Den tar emot `open` från appen med adress,
   färger och knappnamn, och visar vyn.
-- **ReaderViewController.swift** är vyn: webbvyn, listen och de tre knapparna.
+- **ReaderViewController.swift** är vyn: webbvyn, listen och de fyra knapparna.
 - **ViewController.swift** anmäler bron. Den finns bara för den raden.
 
 ### Anmälan är inte valfri
@@ -665,7 +670,7 @@ fingret var i läsarens list, inte i webbvyn. `UIApplication.shared.open` i
 Swift har ingen sådan spärr.
 
 Det som ändå skickas med från
-[browser.service.ts](src/app/core/browser.service.ts) är de tre knappnamnen
+[browser.service.ts](src/app/core/browser.service.ts) är de fyra knappnamnen
 för skärmläsaren, så att appens svenska texter håller ihop på ett ställe, och
 listens två färger: iOS ser inga CSS-variabler, så ändras paletten i
 [styles.css](src/styles.css) ska de två följas åt.
@@ -791,8 +796,8 @@ XHR till native och går förbi CORS helt.
 att "sök på en ort" tar vid.
 
 **Läsaren.** Den är Swift rakt igenom och kompileras först på Macen: att
-listen ritas med sina tre knappar, att jordgloben lämnar över rätt sida, att
-bakåtknappen tonas ned när det inte finns något att backa till, och hur
+listen ritas med sina fyra knappar, att jordgloben lämnar över rätt sida, att
+pilarna tonas ned när det inte finns någon sida åt det hållet, och hur
 receptsajterna beter sig i en webbvy som inte är Safari. Även byggfel visar
 sig först i Xcode.
 
@@ -812,7 +817,7 @@ Två saker att väga in, utöver koden:
 
 ## Tester
 
-262 test i tjugo filer:
+263 test i tjugo filer:
 
 - **[grocery-brands.spec.ts](src/app/core/grocery-brands.spec.ts)** täcker
   sållningen: att ICA:s och Coops alla butiksformat hittar rätt varumärke, att
@@ -858,8 +863,8 @@ Två saker att väga in, utöver koden:
   som skickas vidare.
 - **[browser.service.spec.ts](src/app/core/browser.service.spec.ts)** täcker
   var länken hamnar: att den blir en ny flik på webben och läsaren i appen,
-  att läsaren får appens egna färger med sig, och att alla tre knapparna får
-  ett namn för skärmläsaren. Dessutom de två sätt läsaren kan svika på: att en
+  att läsaren får appens egna färger med sig, och att alla fyra knapparna får
+  var sitt namn för skärmläsaren. Dessutom de två sätt läsaren kan svika på: att en
   oanmäld läsare lämnar pillret som en vanlig länk, och att ett fel ur en
   anmäld läsare loggas och faller tillbaka på en flik i stället för att slukas.
   Vad knapparna sedan *gör* är Swift och ligger utanför testsviten — se

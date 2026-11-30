@@ -10,8 +10,8 @@ import UIKit
  igen.
 
  Läsaren är skriven här och inte hämtad som ett plugin, för listen skulle se ut
- på ett bestämt sätt — jordglob till vänster, bakåt i mitten, kryss till höger
- — och inget färdigt plugin låter en lägga knapparna där. @capgo/inappbrowser
+ på ett bestämt sätt — jordglob till vänster, bakåt och framåt i mitten, kryss
+ till höger — och inget färdigt plugin låter en lägga knapparna där. @capgo/inappbrowser
  lägger alltid sin extraknapp bland de högra, har ingen plats i mitten alls, och
  vägrar ta emot en extraknapp samtidigt som bakåtknappen är framme.
 
@@ -58,6 +58,7 @@ public class ReaderPlugin: CAPPlugin, CAPBridgedPlugin {
                 background: background,
                 tint: tint,
                 backLabel: labels["back"] as? String ?? "Tillbaka",
+                forwardLabel: labels["forward"] as? String ?? "Framåt",
                 closeLabel: labels["close"] as? String ?? "Stäng",
                 externalLabel: labels["external"] as? String ?? "Öppna i Safari"
             )
